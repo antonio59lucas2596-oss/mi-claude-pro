@@ -18,23 +18,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $rel = gh api repos/ggml-org/llama.cpp/releases/latest | ConvertFrom-Json
-          $a = $rel.assets | Where-Object { $_.name -like '*bin-win-cpu-x64.zip' } | Select-Object -First 1
-          if (-not $a) { $a = $rel.assets | Where-Object { $_.name -like '*bin-win-avx2-x64.zip' } | Select-Object -First 1 }
-          if (-not $a) { throw 'No se encontró el paquete de Windows de llama.cpp' }
+          $rels = gh api "repos/ggml-org/llama.cpp/releases?per_page=15" | ConvertFrom-Json
+          $a = $null
+          foreach ($r in $rels) {
+            $a = $r.assets | Where-Object { $_.name -like '*bin-win-cpu-x64.zip' } | Select-Object -First 1
+            if ($a) { break }
+          }
+          if (-not $a) {
+            $rels[0].assets | ForEach-Object { Write-Host $_.name }
+            throw 'No se encontró el paquete de Windows de llama.cpp'
+          }
+          Write-Host "Usando $($a.name)"
           Invoke-WebRequest $a.browser_download_url -OutFile llama.zip
           Expand-Archive llama.zip -DestinationPath llama_tmp
           $exe = Get-ChildItem llama_tmp -Recurse -Filter llama-server.exe | Select-Object -First 1
           if (-not $exe) { throw 'llama-server.exe no está en el paquete' }
+          New-Item -ItemType Directory -Force resources\llama | Out-Null
           Copy-Item "$($exe.DirectoryName)\*" resources\llama -Recurse -Force
       - name: Descargar whisper.cpp (dictado por voz, código abierto)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $rel = gh api repos/ggml-org/whisper.cpp/releases/latest | ConvertFrom-Json
-          $a = $rel.assets | Where-Object { $_.name -eq 'whisper-bin-x64.zip' } | Select-Object -First 1
-          if (-not $a) { throw 'No se encontró el paquete de Windows de whisper.cpp' }
+          $rels = gh api "repos/ggml-org/whisper.cpp/releases?per_page=15" | ConvertFrom-Json
+          $a = $null
+          foreach ($r in $rels) {
+            $a = $r.assets | Where-Object { $_.name -eq 'whisper-bin-x64.zip' } | Select-Object -First 1
+            if ($a) { break }
+          }
+          if (-not $a) {
+            $rels[0].assets | ForEach-Object { Write-Host $_.name }
+            throw 'No se encontró el paquete de Windows de whisper.cpp'
+          }
+          Write-Host "Usando $($a.name)"
           Invoke-WebRequest $a.browser_download_url -OutFile whisper.zip
           Expand-Archive whisper.zip -DestinationPath whisper_tmp
           $exe = Get-ChildItem whisper_tmp -Recurse -Filter whisper-cli.exe | Select-Object -First 1
