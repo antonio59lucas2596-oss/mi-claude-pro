@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>Mi Claude PRO</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<aside id="side">
+  <div class="brand">Mi Claude PRO</div>
+  <button id="new" class="btn">+ Nueva conversación</button>
+  <div id="list"></div>
+  <div class="foot">
+    <button id="theme" class="ghost">Tema</button>
+    <button id="smaller" class="ghost">A−</button>
+    <button id="bigger" class="ghost">A+</button>
+    <button id="models" class="ghost">Modelos de IA</button>
+    <button id="upd" class="ghost">Buscar actualizaciones</button>
+  </div>
+</aside>
+<main>
+  <div id="banner" hidden></div>
+  <div id="msgs"></div>
+  <div id="bar">
+    <button id="attach" class="ghost" title="Adjuntar archivo de texto">📎</button>
+    <button id="web" class="ghost" title="Permitir que la IA busque en Internet (te pregunta antes)">🌐</button>
+    <button id="mic" class="ghost" title="Dictar por voz (pulsa para empezar y otra vez para terminar)">🎤</button>
+    <button id="speak" class="ghost" title="Leer respuestas en voz alta">🔈</button>
+    <textarea id="input" rows="2" placeholder="Escribe tu mensaje…"></textarea>
+    <button id="send" class="btn">Enviar</button>
+  </div>
+  <input id="file" type="file" hidden accept=".txt,.md,.csv,.json,.js,.py,.html,.css,.log,.xml,.yml,.yaml">
+</main>
+<div id="modal" hidden><div class="card"><h3 id="mt"></h3><div id="mb"></div><div id="mf"></div></div></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "models": [
+    { "id": "qwen25-1-5b", "name": "Qwen2.5 1.5B (ligero y rápido)", "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf", "license": "Apache-2.0", "notes": "Modelo pequeño: responde rápido y usa poca memoria. Menos preciso en preguntas difíciles." },
+    { "id": "qwen25-3b", "name": "Qwen2.5 3B (equilibrado)", "repo": "Qwen/Qwen2.5-3B-Instruct-GGUF", "file": "qwen2.5-3b-instruct-q4_k_m.gguf", "license": "Qwen Research (no es Apache-2.0)", "notes": "Modelo por defecto de la app. Mejor calidad que el de 1.5B; necesita unos 4 GB de RAM libres." }
+  ]
+}
