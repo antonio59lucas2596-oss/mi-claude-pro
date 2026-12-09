@@ -1,0 +1,8 @@
+node_modules/
+dist/
+private-key.pem
+resources/llama/*
+!resources/llama/.gitkeep
+resources/whisper/*
+!resources/whisper/.gitkeep
+src/config.json
