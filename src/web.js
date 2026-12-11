@@ -1,6 +1,7 @@
 // Búsqueda web SIN claves ni cuentas (DuckDuckGo). Solo se envía la consulta que la persona aprobó.
 // Devuelve códigos de error (no frases): la interfaz los traduce al idioma elegido.
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) MiClaudePRO';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+const UA_WIKI = 'MiClaudePRO/0.5 (aplicacion de escritorio de codigo abierto)';
 const MAX_HTML = 2 * 1024 * 1024;
 
 const safeChar = (n) => (n > 31 && n < 0x110000 && !(n >= 0xd800 && n <= 0xdfff)) ? String.fromCodePoint(n) : ' ';
@@ -13,7 +14,7 @@ const decode = (s) => s
   .replace(/&amp;/g, '&'); // siempre el último, para no decodificar dos veces
 const strip = (s) => decode(s.replace(/<[^>]+>/g, '')).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 
-async function search(query, lang = 'es') {
+async function searchDDG(query, lang = 'es') {
   const q = String(query || '').trim().slice(0, 200);
   if (!q) throw new Error('empty-query');
   const kl = lang === 'en' ? 'us-en' : 'es-es';
@@ -61,6 +62,42 @@ async function search(query, lang = 'es') {
   }
   if (!out.length) throw new Error('no-results');
   return out;
+}
+
+// Respaldo: Wikipedia (abierta, sin claves ni cuentas). Solo se usa si DuckDuckGo no responde.
+async function searchWiki(query, lang = 'es') {
+  const q = String(query || '').trim().slice(0, 200);
+  if (!q) throw new Error('empty-query');
+  const host = lang === 'en' ? 'en.wikipedia.org' : 'es.wikipedia.org';
+  const url = `https://${host}/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=4` +
+    '&prop=extracts&exintro=1&explaintext=1&exsentences=3&exlimit=max&format=json&formatversion=2';
+  let res;
+  try { res = await fetch(url, { headers: { 'User-Agent': UA_WIKI, 'Accept': 'application/json' }, signal: AbortSignal.timeout(20000) }); }
+  catch { throw new Error('search-failed'); }
+  if (!res.ok) throw new Error('search-failed');
+  let j;
+  try { j = await res.json(); } catch { throw new Error('search-failed'); }
+  const pages = (j && j.query && Array.isArray(j.query.pages)) ? j.query.pages : [];
+  const out = pages
+    .filter((p) => p && typeof p.title === 'string' && p.title)
+    .sort((a, b) => (a.index || 0) - (b.index || 0))
+    .slice(0, 4)
+    .map((p) => ({
+      title: p.title.slice(0, 150),
+      url: `https://${host}/wiki/` + encodeURIComponent(p.title.replace(/ /g, '_')),
+      snippet: String(p.extract || '').replace(/\s+/g, ' ').trim().slice(0, 300)
+    }));
+  if (!out.length) throw new Error('no-results');
+  return out;
+}
+
+async function search(query, lang = 'es') {
+  try { return await searchDDG(query, lang); }
+  catch (e) {
+    if (e.message === 'empty-query') throw e;
+    try { return await searchWiki(query, lang); }
+    catch { throw e; }   // si los dos fallan, se informa del primer error
+  }
 }
 
 module.exports = { search };
