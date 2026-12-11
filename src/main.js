@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, session, Menu } = require('electron');
 const path = require('path');
 const store = require('./store');
 const llama = require('./llama');
@@ -23,6 +23,19 @@ function handle(channel, fn) {
   });
 }
 
+// Menú Editar (atajos Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+A, Ctrl+Z) y menú de clic derecho: Electron no los trae por sí solo
+function setupEditing() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] }
+  ]));
+  win.webContents.on('context-menu', (_e, p) => {
+    const items = p.isEditable
+      ? [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' }]
+      : (p.selectionText ? [{ role: 'copy' }, { role: 'selectAll' }] : [{ role: 'selectAll' }]);
+    Menu.buildFromTemplate(items).popup({ window: win });
+  });
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1100, height: 760, minWidth: 700, minHeight: 500, backgroundColor: '#120607',
@@ -31,6 +44,7 @@ function createWindow() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  setupEditing();
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
