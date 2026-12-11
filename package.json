@@ -1,8 +1,9 @@
 {
   "name": "mi-claude-pro",
   "productName": "Mi Claude PRO",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Chat con IA de código abierto para Windows 10/11, sin registro, sin anuncios, sin rastreo",
+  "author": "Antonio",
   "main": "src/main.js",
   "license": "MIT",
   "scripts": {
@@ -17,14 +18,32 @@
   "build": {
     "appId": "com.miclaudepro.app",
     "productName": "Mi Claude PRO",
-    "directories": { "output": "dist" },
-    "files": ["src/**/*", "package.json"],
-    "extraResources": [{ "from": "resources/llama", "to": "llama" }, { "from": "resources/whisper", "to": "whisper" }],
-    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/llama",
+        "to": "llama"
+      },
+      {
+        "from": "resources/whisper",
+        "to": "whisper"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "Mi-Claude-PRO-Setup-${version}.exe"
-    }
+    },
+    "copyright": "Copyright © 2026 Antonio"
   }
 }
