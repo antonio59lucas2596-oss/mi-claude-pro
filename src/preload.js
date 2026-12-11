@@ -1,6 +1,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
-const on = (ch, cb) => ipcRenderer.on(ch, (_e, d) => cb(d));
+
+// Cada escucha devuelve una función para desactivarla
+const on = (ch, cb) => {
+  const handler = (_e, d) => cb(d);
+  ipcRenderer.on(ch, handler);
+  return () => ipcRenderer.removeListener(ch, handler);
+};
+
 contextBridge.exposeInMainWorld('api', {
+  getLocale: () => ipcRenderer.invoke('app:locale'),
   loadChats: () => ipcRenderer.invoke('chats:load'),
   saveChats: (d) => ipcRenderer.invoke('chats:save', d),
   getSettings: () => ipcRenderer.invoke('settings:get'),
@@ -10,7 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   chat: (m) => ipcRenderer.invoke('ai:chat', m),
   stop: () => ipcRenderer.invoke('ai:stop'),
   checkUpdates: () => ipcRenderer.invoke('update:check'),
-  installUpdate: (i) => ipcRenderer.invoke('update:install', i),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
   voiceStatus: () => ipcRenderer.invoke('voice:status'),
   voiceDownload: () => ipcRenderer.invoke('voice:download'),
   transcribe: (b) => ipcRenderer.invoke('voice:transcribe', b),

@@ -54,6 +54,7 @@ function setSettings(s) {
     fontSize: Math.min(26, Math.max(12, Number(s.fontSize) || 16))
   };
   if (typeof s.model === 'string' && /^[\w.-]+\.gguf$/.test(s.model)) clean.model = s.model;
+  if (s.language === 'es' || s.language === 'en') clean.language = s.language;   // sin idioma elegido = automático (el de Windows)
   fs.writeFileSync(SETTINGS, JSON.stringify(clean));
   return clean;
 }
