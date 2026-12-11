@@ -9,26 +9,32 @@
 <body>
 <aside id="side">
   <div class="brand">Mi Claude PRO</div>
-  <button id="new" class="btn">+ Nueva conversación</button>
+  <button id="new" class="btn" data-i18n="newBtn">+ Nueva conversación</button>
   <div id="list"></div>
+  <div class="langs">
+    <span data-i18n="language">Idioma</span>
+    <button id="lang-auto" class="ghost" data-i18n="auto">Automático</button>
+    <button id="lang-es" class="ghost" data-i18n="es">Español</button>
+    <button id="lang-en" class="ghost" data-i18n="en">English</button>
+  </div>
   <div class="foot">
-    <button id="theme" class="ghost">Tema</button>
+    <button id="theme" class="ghost" data-i18n="theme">Tema</button>
     <button id="smaller" class="ghost">A−</button>
     <button id="bigger" class="ghost">A+</button>
-    <button id="models" class="ghost">Modelos de IA</button>
-    <button id="upd" class="ghost">Buscar actualizaciones</button>
+    <button id="models" class="ghost" data-i18n="models">Modelos de IA</button>
+    <button id="upd" class="ghost" data-i18n="upd">Buscar actualizaciones</button>
   </div>
 </aside>
 <main>
   <div id="banner" hidden></div>
   <div id="msgs"></div>
   <div id="bar">
-    <button id="attach" class="ghost" title="Adjuntar archivo de texto">📎</button>
-    <button id="web" class="ghost" title="Permitir que la IA busque en Internet (te pregunta antes)">🌐</button>
-    <button id="mic" class="ghost" title="Dictar por voz (pulsa para empezar y otra vez para terminar)">🎤</button>
-    <button id="speak" class="ghost" title="Leer respuestas en voz alta">🔈</button>
-    <textarea id="input" rows="2" placeholder="Escribe tu mensaje…"></textarea>
-    <button id="send" class="btn">Enviar</button>
+    <button id="attach" class="ghost" data-i18n-title="attach" title="Adjuntar archivo de texto">📎</button>
+    <button id="web" class="ghost" data-i18n-title="web" title="Permitir que la IA busque en Internet (te pregunta antes)">🌐</button>
+    <button id="mic" class="ghost" data-i18n-title="mic" title="Dictar por voz (pulsa para empezar y otra vez para terminar)">🎤</button>
+    <button id="speak" class="ghost" data-i18n-title="speak" title="Leer respuestas en voz alta">🔈</button>
+    <textarea id="input" rows="2" data-i18n-ph="ph" placeholder="Escribe tu mensaje…"></textarea>
+    <button id="send" class="btn" data-i18n="send">Enviar</button>
   </div>
   <input id="file" type="file" hidden accept=".txt,.md,.csv,.json,.js,.py,.html,.css,.log,.xml,.yml,.yaml">
 </main>
