@@ -1,29 +1,63 @@
-# Mi Claude PRO v0.5 (Windows 10/11)
+# Mi Claude PRO v0.6 (Windows 10/11)
 
-Chat con IA de código abierto (llama.cpp + Qwen2.5 3B), sin registro, sin anuncios, sin rastreo.
-Datos en `%AppData%\Mi Claude PRO\` (historial cifrado con AES-256-GCM).
+Chat con IA de código abierto que funciona **en tu propio PC**: sin registro, sin anuncios y sin rastreo.
+Usa llama.cpp con el modelo Qwen2.5 3B. Tus datos están en `%AppData%\Mi Claude PRO\` y el historial de chats va cifrado (AES-256-GCM).
 
-## Pasos para compilar el instalador .exe
-1. En tu PC (con Node.js instalado), dentro de esta carpeta: `npm install` y luego `npm run keys`.
-2. Abre `private-key.pem`, copia TODO su contenido y en GitHub ve a tu repositorio →
-   Settings → Secrets and variables → Actions → New repository secret →
-   nombre `UPDATE_PRIVATE_KEY`, pega el contenido. Después borra `private-key.pem`.
-3. Sube todo el contenido de esta carpeta a tu repositorio (la clave pública `src/update-pubkey.pem` sí se sube; `private-key.pem` no, está en .gitignore).
-4. En GitHub: pestaña Actions → "Compilar Mi Claude PRO" → Run workflow.
-5. Al terminar, en Releases tendrás `Mi-Claude-PRO-Setup-0.5.0.exe` y `latest.json`.
+*English summary at the end of this file.*
 
-## Cómo funcionan las actualizaciones
-La app consulta `latest.json` de tu repositorio, te avisa y espera tu permiso. Solo instala si coincide la huella SHA-256 y la firma Ed25519; antes hace copia de tus chats y ajustes en `%AppData%\Mi Claude PRO\backups`.
-Para publicar una versión nueva: cambia `version` en package.json y vuelve a lanzar el workflow.
+## Qué puede hacer
+- **Chatear sin Internet**, con una IA que corre en tu ordenador.
+- **Español e inglés**: automático según Windows, o elige con los botones Automático / Español / English.
+- **Leer documentos**: PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), libros EPUB, OpenDocument (.odt), ZIP y textos (.txt, .md, .csv, .json, .html…).
+- **Dictar por voz** sin Internet (whisper.cpp).
+- **Buscar en Internet** solo cuando tú lo pides y lo apruebas.
+- **Cambiar de modelo de IA** y **actualizarse** con firma digital, siempre con tu permiso.
 
-## Aviso
-El instalador no lleva certificado de pago, así que Windows SmartScreen mostrará "Windows protegió su PC": pulsa "Más información" → "Ejecutar de todas formas".
+## Documentos largos
+Pulsa 📎 y elige un archivo. Arriba del cuadro de mensaje aparece su nombre.
+- **Preguntas:** la app busca en el documento los fragmentos que más se parecen a tu pregunta (por palabras) y solo esos van a la IA, con su página entre corchetes, por ejemplo `[p. 37]`. Si el documento es corto, la IA recibe todo el texto.
+- **Resumir:** pulsa «Resumir» o escribe «resume el documento». En documentos largos eliges entre **Rápido** (8 partes repartidas por todo el documento) y **Completo** (todas las partes, mucho más lento). Ves el avance y puedes cancelar.
+- **Límites:** documentos hasta 100 MB. No lee PDF escaneados (solo imágenes, sin texto), Word antiguo (.doc, .xls, .ppt) ni imágenes, audio o vídeo.
+- **Todo se lee en tu PC.** El contenido del documento solo llega a la IA local.
+- Un modelo pequeño puede equivocarse: revisa lo importante en el documento original.
 
-## Dictado por voz
-Pulsa 🎤 para empezar a grabar y otra vez para terminar: el texto aparece en la caja de mensaje. Funciona sin Internet con whisper.cpp; la primera vez descarga el modelo de voz (~180 MB). Solo se permite el micrófono, nunca cámara ni ubicación.
+## Programas y otros archivos (.exe, .dll…)
+Nunca se abren ni se ejecutan. La app crea una **ficha técnica**: tamaño, huella SHA-256, tipo detectado y, en programas de Windows, arquitectura y si contienen firma digital (sin verificarla).
+La ficha **no demuestra que un archivo sea seguro**: compruébalo con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.
 
 ## Internet: siempre con tu permiso
 Nada sale a Internet sin que lo apruebes en pantalla:
-- **Actualizar la app**: al abrir pregunta si quieres buscar (botón "Buscar ahora"). Puedes pedir que la IA revise las notas antes de instalar; instalar es siempre decisión tuya.
-- **Búsqueda web (🌐)**: al activarla, la IA propone una consulta corta, tú la ves, la corriges si quieres y pulsas "Buscar". Solo se envía esa consulta a DuckDuckGo. Los resultados se muestran en el chat y la respuesta cita las fuentes. Solo usa los fragmentos del buscador, no abre las páginas.
-- **Modelos de IA ("Modelos de IA")**: busca modelos nuevos y versiones nuevas; la IA revisa cada uno; tú pulsas Descargar y Usar. Cada descarga se verifica con SHA-256 y se borra si no coincide. Para añadir modelos, edita `src/models.json` (solo archivos .gguf de Hugging Face) y publica una versión: la lista se firma sola.
+- **Actualizar la app:** al abrir pregunta si quieres buscar actualizaciones (se conecta a github.com). Puedes pedir que la IA revise las notas; instalar es siempre decisión tuya.
+- **Búsqueda web (🌐):** la IA propone una consulta corta, tú la ves, la corriges si quieres y pulsas «Buscar». Solo se envía esa consulta a DuckDuckGo y, si este no responde, a Wikipedia. No se envía tu conversación ni tus documentos. Los enlaces de las respuestas piden confirmación antes de abrirse en tu navegador.
+- **Modelos de IA:** busca modelos y versiones nuevas; tú pulsas Descargar y Usar. Cada descarga se verifica con SHA-256 y se borra si no coincide.
+- La app **no envía telemetría** ni datos de uso.
+
+## Dictado por voz
+Pulsa 🎤 para empezar y otra vez para terminar. La primera vez descarga el modelo de voz (unos 180 MB). Solo se permite el micrófono, nunca cámara ni ubicación.
+
+## Aviso del instalador
+El instalador no lleva certificado de pago, así que Windows SmartScreen mostrará «Windows protegió su PC». Pulsa «Más información» y luego «Ejecutar de todas formas».
+
+## Para quien compila el instalador
+1. En un PC con Node.js: `npm install` y luego `npm run keys`. Esto crea la clave pública `src/update-pubkey.pem` (se sube al repositorio) y `private-key.pem` en tu carpeta de usuario (nunca se sube).
+2. En GitHub: Settings → Secrets and variables → Actions → New repository secret. Nombre `UPDATE_PRIVATE_KEY`; pega **todo** el contenido de la clave privada (con las líneas BEGIN y END). Después borra el archivo.
+3. En Actions, ejecuta «Compilar Mi Claude PRO» (Run workflow). Al terminar, en Releases tendrás el instalador, `latest.json` y la lista de modelos firmada.
+4. Para publicar una versión nueva, sube el número `version` de `package.json` y vuelve a ejecutarlo. Si repites una versión que ya existe, la publicación falla.
+5. La clave privada y la pública **deben ser pareja**: si no lo son, el paso de firma se detiene con un aviso.
+
+## Licencias
+Código: MIT (ver `LICENSE`). Componentes de terceros y modelos: ver `THIRD_PARTY_NOTICES.md`.
+**Importante:** el modelo por defecto, Qwen2.5 3B, no es Apache-2.0 (licencia Qwen Research). Lee sus condiciones antes de un uso comercial.
+
+---
+
+## English summary
+**Mi Claude PRO** is an open-source chat app for Windows 10/11 that runs an AI **on your own PC** (llama.cpp + Qwen2.5 3B): no sign-up, no ads, no tracking, no telemetry.
+
+- **Languages:** Spanish and English, automatic from Windows or chosen with the buttons.
+- **Documents:** PDF, Word, Excel, PowerPoint, EPUB, ODT, ZIP and text files. Questions use only the most relevant passages (with page numbers); long documents can be summarized quickly (sampled parts) or completely (slow). Scanned PDFs (images only) and old Office formats (.doc, .xls, .ppt) cannot be read.
+- **Programs (.exe, .dll…):** never opened or run. The app builds a file card (size, SHA-256, detected type, signature present or not). It does not prove a file is safe: check it with Microsoft Defender or virustotal.com.
+- **Internet only with your approval:** updates (github.com), AI models (huggingface.co, SHA-256 verified) and web search (DuckDuckGo, then Wikipedia if needed). Only the short query you approve is sent, never your chat or documents.
+- **Local voice dictation** with whisper.cpp.
+- **Building the installer:** see the Spanish section above. The signing private key and `src/update-pubkey.pem` must be a matching pair.
+- **License:** MIT. The default model (Qwen2.5 3B) uses the Qwen Research License, which is not Apache-2.0. See `THIRD_PARTY_NOTICES.md`.
