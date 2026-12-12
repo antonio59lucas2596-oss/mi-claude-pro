@@ -37,3 +37,18 @@ main{flex:1;display:flex;flex-direction:column;min-width:0}
 .langs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .langs span{color:var(--mute);font-size:.85em;width:100%}
 .ghost.on{border-color:var(--red);color:var(--red2);box-shadow:0 0 10px rgba(225,29,46,.5)}
+
+#docbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--line);background:var(--panel)}
+#docbar[hidden]{display:none}
+.chip{background:var(--me);border:1px solid var(--line);border-radius:999px;padding:4px 12px;color:var(--text);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mf{display:flex;flex-wrap:wrap;gap:8px}
+#ver{width:100%;color:var(--mute);font-size:.8em;padding:4px 2px}
+.item{display:flex;align-items:center;gap:6px}
+.item .lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .del{display:none;background:none;border:0;color:var(--mute);cursor:pointer;padding:0 4px;font-size:1em}
+.item:hover .del{display:inline}
+.item .del:hover{color:var(--red2)}
+.tools{margin:-6px 0 10px 4px}
+.copy{background:none;border:0;color:var(--mute);cursor:pointer;font-size:.85em;padding:2px 6px}
+.copy:hover{color:var(--red2)}
+.lnk{color:var(--red2);text-decoration:underline;cursor:pointer;word-break:break-all}

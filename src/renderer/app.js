@@ -1,12 +1,15 @@
 const $ = (id) => document.getElementById(id);
 let chats = [], cur = null, busy = false, speakOn = false, settings = { theme: 'dark', fontSize: 16 };
 let L = 'es', autoLang = 'es';
+let activeDoc = null, docBusy = false;
 
 // ---------- Idiomas: español e inglés. Automático según Windows, o el que elija la persona ----------
 const T = {
   es: {
+    stop: 'Detener', copy: 'Copiar', copied: '✓ Copiado', 'doc.page1': '1 pág.',
+    'link.confirm': 'Se abrirá este enlace en tu navegador:\n{url}\n\n¿Continuar?',
     newChat: 'Nueva conversación', newBtn: '+ Nueva conversación', theme: 'Tema', models: 'Modelos de IA', upd: 'Buscar actualizaciones',
-    send: 'Enviar', ph: 'Escribe tu mensaje…', attach: 'Adjuntar archivo de texto',
+    send: 'Enviar', ph: 'Escribe tu mensaje…', attach: 'Adjuntar archivo (documento, ZIP, libro, hoja de cálculo, programa…)',
     web: 'Permitir que la IA busque en Internet (te pregunta antes)',
     mic: 'Dictar por voz (pulsa para empezar y otra vez para terminar)', speak: 'Leer respuestas en voz alta',
     language: 'Idioma', auto: 'Automático', es: 'Español', en: 'English',
@@ -18,17 +21,16 @@ const T = {
     'web.askBody': 'Se enviará SOLO esta consulta a DuckDuckGo (html.duckduckgo.com) y, si este no responde, a Wikipedia. No se envía tu conversación. Puedes corregirla:',
     'web.cancelled': '🌐 Búsqueda cancelada. Respondo sin Internet.', 'web.searching': '🌐 Buscando «{q}»…',
     'web.results': '🌐 Resultados de «{q}»:', 'web.noNet': 'Respondo sin Internet.', 'web.sources': 'Fuentes:',
-    'file.name': 'Archivo «{n}»:',
     'upd.new': 'Hay una versión nueva: {v}', 'upd.reviewing': 'La IA está revisando la actualización…',
     'upd.review': 'Revisión de la IA: {r}  (La instalación sigue siendo decisión tuya.)', 'upd.searching': 'Buscando…',
-    'upd.latest': 'Ya tienes la última versión.', 'upd.askStart': '¿Buscar actualizaciones de la app? Se conectará a github.com y no envía datos tuyos.',
+    'upd.latest': 'Ya tienes la última versión.', 'upd.askStart': '¿Buscar actualizaciones de la app? Se conectará a github.com y no se envía ningún dato tuyo.',
     'upd.now': 'Buscar ahora',
     'us.downloading': 'Descargando la actualización…', 'us.verifying': 'Comprobando la firma digital y la huella SHA-256…',
     'us.backup': 'Haciendo copia de seguridad de tus datos…', 'us.installing': 'Abriendo el instalador… la app se cerrará.',
     'm.ask': 'Buscar modelos de IA',
     'm.askBody': 'Se conectará a github.com (lista de modelos firmada) y a huggingface.co (tamaño y huella de cada archivo). No se envía ningún dato tuyo.',
     'm.title': 'Modelos de IA', 'm.checking': 'Consultando…', 'm.list': 'Lista {s} · Memoria RAM de tu PC: {r} GB',
-    'm.src.bundled': 'incluida en la app', 'm.src.verified': 'verificada con tu firma digital',
+    'm.src.bundled': 'incluida en la app', 'm.src.verified': 'verificada con la firma digital del proyecto',
     'm.inUse': '— EN USO', 'm.license': 'Licencia', 'm.reviewing': 'La IA está revisando…', 'm.noAI': 'No se pudo arrancar la IA.',
     'm.download': 'Descargar', 'm.update': 'Actualizar', 'm.use': 'Usar este modelo',
     'm.confirmDl': 'Se descargarán {size} desde huggingface.co ({repo}) y se verificará su huella SHA-256. ¿Continuar?',
@@ -62,11 +64,28 @@ const T = {
     'e.update-in-progress': 'Ya hay una actualización en curso.', 'e.update-rejected': 'La actualización fue rechazada por seguridad.',
     'e.verification-failed': 'La firma o la huella de la actualización no coinciden: no se instaló.', 'e.backup-failed': 'No se pudo hacer la copia de seguridad: no se instaló.',
     'e.install-failed': 'No se pudo instalar la actualización.', 'e.no-verified-update': 'Primero busca actualizaciones.',
+    'doc.chip': '📄 {name} · {size}', 'doc.chipCard': '🧾 {name}', 'doc.loadedCard': 'Archivo cargado: «{name}». No se abre ni se ejecuta: solo veo su ficha técnica (tamaño, huella SHA-256, tipo). Puedes preguntarme por ella.', 'doc.pages': '{n} págs.', 'doc.chars': '{n} caracteres', 'doc.remove': 'Quitar', 'doc.sum': 'Resumir',
+    'doc.reading': 'Leyendo el documento…', 'doc.readingPage': 'Leyendo página {i} de {n}…', 'doc.loaded': 'Documento cargado: «{name}». Ya puedes hacerle preguntas o pulsar «Resumir».',
+    'doc.noMatch': 'No encontré el tema en el documento; te muestro el principio.',
+    'doc.cancelled': 'Resumen cancelado.', 'doc.sumTitle': 'Resumir «{name}»',
+    'doc.sumBody': 'Es un documento largo ({parts} partes). La IA trabaja en tu PC y puede tardar: elige cuánto quieres leer.',
+    'doc.quick': 'Rápido: {n} partes repartidas (unos {t})', 'doc.full': 'Completo: las {n} partes (unos {t})',
+    'doc.sumRunning': 'Resumiendo… parte {i} de {n} (quedan unos {t}). Puedes cancelar.', 'doc.sumReduce': 'Uniendo resúmenes… {i} de {n}', 'doc.sumFinal': 'Escribiendo el resumen final…',
+    'doc.sumNote': '(Resumen rápido: se leyeron {u} de {t} partes, repartidas por todo el documento.)', 'doc.sumNoteFull': '(Resumen completo: se leyeron las {t} partes.)',
+    'doc.sumPrompt': 'Resume el documento.', 'doc.cancel': 'Cancelar', 'dur.s': '{n} s', 'dur.m': '{n} min', 'dur.h': '{h} h {m} min', 'dur.lt': 'menos de un minuto',
+    'p.card': 'La persona adjuntó el archivo «{name}», pero no puedes ver su contenido: solo tienes esta ficha técnica. No se ha abierto ni ejecutado. Responde usando solo la ficha. No afirmes que el archivo es seguro ni que está libre de virus; si preguntan, explica que se debe comprobar con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.',
+    'p.doc': 'La persona adjuntó el documento «{name}». Estos son fragmentos del documento, con su página entre corchetes (pueden estar incompletos). Responde usando solo esta información y cita la página cuando la tengas. Si la respuesta no está en los fragmentos, dilo claramente.',
+    'e.doc-unsupported': 'Ese tipo de archivo no se puede leer.', 'e.doc-too-big': 'El archivo es demasiado grande (documentos: máximo 100 MB; otros archivos: 2 GB).',
+    'e.doc-no-text': 'No encontré texto en el archivo. Si es un PDF escaneado (solo imágenes), esta versión no lo puede leer.',
+    'e.doc-protected': 'El archivo está protegido con contraseña.', 'e.doc-read-failed': 'No se pudo leer el archivo. Puede estar dañado.',
+    'e.doc-engine-missing': 'Falta el lector de documentos en esta instalación.', 'e.doc-not-found': 'El documento ya no está cargado. Adjúntalo otra vez.', 'e.cancelled': 'Cancelado.',
     'e.forbidden': 'Acción no permitida.', 'e.unknown': 'Ocurrió un error ({code}).'
   },
   en: {
+    stop: 'Stop', copy: 'Copy', copied: '✓ Copied', 'doc.page1': '1 page',
+    'link.confirm': 'This link will open in your browser:\n{url}\n\nContinue?',
     newChat: 'New conversation', newBtn: '+ New conversation', theme: 'Theme', models: 'AI models', upd: 'Check for updates',
-    send: 'Send', ph: 'Type your message…', attach: 'Attach a text file',
+    send: 'Send', ph: 'Type your message…', attach: 'Attach a file (document, ZIP, book, spreadsheet, program…)',
     web: 'Let the AI search the Internet (it asks you first)',
     mic: 'Dictate by voice (press to start, press again to finish)', speak: 'Read answers aloud',
     language: 'Language', auto: 'Automatic', es: 'Español', en: 'English',
@@ -76,19 +95,18 @@ const T = {
     'ai.downloading': 'Downloading the AI model (one time only, about 2 GB)… {p} %', 'ai.ready': 'Model ready.',
     'web.preparing': '🌐 The AI is preparing the search…', 'web.askTitle': 'The AI wants to search the Internet',
     'web.askBody': 'ONLY this query will be sent to DuckDuckGo (html.duckduckgo.com) and, if it does not answer, to Wikipedia. Your conversation is not sent. You can edit it:',
-    'web.cancelled': '🌐 Search cancelled. Answering without the Internet.', 'web.searching': '🌐 Searching “{q}”…',
+    'web.cancelled': '🌐 Search canceled. Answering without the Internet.', 'web.searching': '🌐 Searching “{q}”…',
     'web.results': '🌐 Results for “{q}”:', 'web.noNet': 'Answering without the Internet.', 'web.sources': 'Sources:',
-    'file.name': 'File “{n}”:',
     'upd.new': 'A new version is available: {v}', 'upd.reviewing': 'The AI is reviewing the update…',
     'upd.review': 'AI review: {r}  (Installing is still your decision.)', 'upd.searching': 'Searching…',
-    'upd.latest': 'You already have the latest version.', 'upd.askStart': 'Check for app updates? It will connect to github.com and sends none of your data.',
+    'upd.latest': 'You already have the latest version.', 'upd.askStart': 'Check for app updates? It will connect to github.com and none of your data is sent.',
     'upd.now': 'Check now',
     'us.downloading': 'Downloading the update…', 'us.verifying': 'Checking the digital signature and SHA-256 fingerprint…',
     'us.backup': 'Backing up your data…', 'us.installing': 'Opening the installer… the app will close.',
     'm.ask': 'Search AI models',
     'm.askBody': 'It will connect to github.com (signed model list) and to huggingface.co (size and fingerprint of each file). None of your data is sent.',
-    'm.title': 'AI models', 'm.checking': 'Checking…', 'm.list': 'List {s} · RAM in your PC: {r} GB',
-    'm.src.bundled': 'bundled with the app', 'm.src.verified': 'verified with your digital signature',
+    'm.title': 'AI models', 'm.checking': 'Checking…', 'm.list': 'List {s} · Your PC’s RAM: {r} GB',
+    'm.src.bundled': 'bundled with the app', 'm.src.verified': 'verified with the project’s digital signature',
     'm.inUse': '— IN USE', 'm.license': 'License', 'm.reviewing': 'The AI is reviewing…', 'm.noAI': 'The AI could not be started.',
     'm.download': 'Download', 'm.update': 'Update', 'm.use': 'Use this model',
     'm.confirmDl': '{size} will be downloaded from huggingface.co ({repo}) and its SHA-256 fingerprint will be verified. Continue?',
@@ -122,6 +140,21 @@ const T = {
     'e.update-in-progress': 'An update is already in progress.', 'e.update-rejected': 'The update was rejected for security reasons.',
     'e.verification-failed': 'The update signature or fingerprint does not match: it was not installed.', 'e.backup-failed': 'The backup could not be made: nothing was installed.',
     'e.install-failed': 'The update could not be installed.', 'e.no-verified-update': 'Check for updates first.',
+    'doc.chip': '📄 {name} · {size}', 'doc.chipCard': '🧾 {name}', 'doc.loadedCard': 'File loaded: “{name}”. It is not opened or run: I only see its file card (size, SHA-256 fingerprint, type). You can ask me about it.', 'doc.pages': '{n} pages', 'doc.chars': '{n} characters', 'doc.remove': 'Remove', 'doc.sum': 'Summarize',
+    'doc.reading': 'Reading the document…', 'doc.readingPage': 'Reading page {i} of {n}…', 'doc.loaded': 'Document loaded: “{name}”. You can ask it questions or press “Summarize”.',
+    'doc.noMatch': 'I did not find that topic in the document; here is the beginning.',
+    'doc.cancelled': 'Summary canceled.', 'doc.sumTitle': 'Summarize “{name}”',
+    'doc.sumBody': 'This is a long document ({parts} parts). The AI works on your PC and can take a while: choose how much to read.',
+    'doc.quick': 'Quick: {n} parts spread across it (about {t})', 'doc.full': 'Complete: all {n} parts (about {t})',
+    'doc.sumRunning': 'Summarizing… part {i} of {n} (about {t} left). You can cancel.', 'doc.sumReduce': 'Merging summaries… {i} of {n}', 'doc.sumFinal': 'Writing the final summary…',
+    'doc.sumNote': '(Quick summary: {u} of {t} parts were read, spread across the whole document.)', 'doc.sumNoteFull': '(Complete summary: all {t} parts were read.)',
+    'doc.sumPrompt': 'Summarize the document.', 'doc.cancel': 'Cancel', 'dur.s': '{n} s', 'dur.m': '{n} min', 'dur.h': '{h} h {m} min', 'dur.lt': 'less than a minute',
+    'p.card': 'The person attached the file “{name}”, but you cannot see its content: you only have this file card. It was not opened or run. Answer using only the card. Do not claim the file is safe or virus-free; if asked, explain that it must be checked with Microsoft Defender or by looking up the SHA-256 fingerprint on virustotal.com.',
+    'p.doc': 'The person attached the document “{name}”. These are passages from the document, with their page in brackets (they may be incomplete). Answer using only this information and cite the page when you have it. If the answer is not in the passages, say so clearly.',
+    'e.doc-unsupported': 'That file type cannot be read.', 'e.doc-too-big': 'The file is too large (documents: 100 MB at most; other files: 2 GB).',
+    'e.doc-no-text': 'I found no text in the file. If it is a scanned PDF (images only), this version cannot read it.',
+    'e.doc-protected': 'The file is password-protected.', 'e.doc-read-failed': 'The file could not be read. It may be damaged.',
+    'e.doc-engine-missing': 'The document reader is missing from this installation.', 'e.doc-not-found': 'The document is no longer loaded. Attach it again.', 'e.cancelled': 'Canceled.',
     'e.forbidden': 'Action not allowed.', 'e.unknown': 'An error occurred ({code}).'
   }
 };
@@ -149,7 +182,9 @@ function applyLang() {
   const chosen = (settings.language === 'es' || settings.language === 'en') ? settings.language : 'auto';
   for (const v of ['auto', 'es', 'en']) $('lang-' + v).classList.toggle('on', v === chosen);
   $('web').textContent = webMode ? '🌐 ' + t('yes') : '🌐';
+  if (generating) $('send').textContent = t('stop');
   renderList();
+  renderDocBar();
 }
 
 async function setLang(v) {
@@ -158,6 +193,36 @@ async function setLang(v) {
   settings = await api.setSettings(s);
   await resolveLang();
   applyLang();
+}
+
+let generating = false;
+const URL_RE = /https?:\/\/[^\s<>"'«»“”)\]]+/g;
+// Pone el texto en la burbuja y convierte los enlaces en pulsables (siempre piden permiso antes de abrirse)
+function setText(div, text) {
+  div.textContent = '';
+  let last = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    if (m.index > last) div.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const a = document.createElement('a');
+    a.href = '#'; a.className = 'lnk'; a.textContent = url;
+    a.onclick = (e) => { e.preventDefault(); if (confirm(t('link.confirm', { url }))) api.openLink(url); };
+    div.appendChild(a);
+    last = m.index + url.length;
+  }
+  if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
+}
+function addCopy(div) {
+  const bar = document.createElement('div'); bar.className = 'tools';
+  const b = document.createElement('button'); b.className = 'copy'; b.dataset.i18n = 'copy'; b.textContent = t('copy');
+  b.onclick = async () => {
+    try { await api.copyText(div.textContent); b.textContent = t('copied'); setTimeout(() => { b.textContent = t('copy'); }, 1500); } catch { /* nada */ }
+  };
+  bar.appendChild(b); div.after(bar);
+}
+function deleteChat(c) {
+  if (!confirm(t('deleteChat'))) return;
+  chats = chats.filter((x) => x !== c); cur = chats[0] || null; save(); renderList(); renderMsgs();
 }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -173,9 +238,12 @@ function renderList() {
   for (const c of chats) {
     const d = document.createElement('div');
     d.className = 'item' + (c === cur ? ' on' : '');
-    d.textContent = c.title || t('newChat');
+    const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = c.title || t('newChat');
+    const x = document.createElement('button'); x.className = 'del'; x.textContent = '✕'; x.title = t('deleteChat');
+    x.onclick = (e) => { e.stopPropagation(); deleteChat(c); };
+    d.append(lbl, x);
     d.onclick = () => { cur = c; renderList(); renderMsgs(); };
-    d.oncontextmenu = (e) => { e.preventDefault(); if (confirm(t('deleteChat'))) { chats = chats.filter((x) => x !== c); cur = chats[0] || null; save(); renderList(); renderMsgs(); } };
+    d.oncontextmenu = (e) => { e.preventDefault(); deleteChat(c); };
     l.appendChild(d);
   }
 }
@@ -189,7 +257,10 @@ function bubble(role, text) {
 function renderMsgs() {
   $('msgs').textContent = '';
   if (!cur) return;
-  for (const m of cur.messages) bubble(m.role, m.content);
+  for (const m of cur.messages) {
+    const d = bubble(m.role, m.content);
+    if (m.role === 'assistant') { setText(d, m.content); addCopy(d); }
+  }
 }
 
 function newChat() { cur = { id: uid(), title: '', messages: [] }; chats.unshift(cur); renderList(); renderMsgs(); }
@@ -205,6 +276,82 @@ async function ensureAI() {
     if (!r.ok) { b.textContent = '⚠ ' + err(r.error); return false; }
     b.textContent = t('ai.ready');
   }
+  return true;
+}
+
+// ---------- Documentos largos: PDF, Word y texto (se leen en tu PC; nada sale de él) ----------
+let docReading = false, docStatus = '';
+const fmtDur = (s) => {
+  if (s < 60) return t('dur.lt');
+  if (s < 90 * 60) return t('dur.m', { n: Math.max(1, Math.round(s / 60)) });
+  return t('dur.h', { h: Math.floor(s / 3600), m: Math.round((s % 3600) / 60) });
+};
+const fmtSize = (d) => d.kind === 'card' ? '' : (d.pages ? (d.pages === 1 ? t('doc.page1') : t('doc.pages', { n: d.pages })) + ' · ' : '') + t('doc.chars', { n: d.chars.toLocaleString(L === 'es' ? 'es-ES' : 'en-US') });
+const isSummary = (s) => /\b(resum\w*|sintetiz\w*|sinopsis|summar\w*|overview|tl;?dr)\b|de qu[eé] (trata|va)\b|what('s| is) (it|this|the (document|book|file)) about/i.test(s) &&
+  !/\b(cap[ií]tulo|chapter|p[aá]g(ina)?\.?|page|secci[oó]n|section)\s*\d+/i.test(s);
+
+function renderDocBar() {
+  const d = $('docbar'); d.textContent = '';
+  if (docReading) { d.hidden = false; d.appendChild(mk('span', 'chip', docStatus || t('doc.reading'))); return; }
+  if (!activeDoc) { d.hidden = true; return; }
+  d.hidden = false;
+  d.appendChild(mk('span', 'chip', t(activeDoc.kind === 'card' ? 'doc.chipCard' : 'doc.chip', { name: activeDoc.name, size: fmtSize(activeDoc) })));
+  if (docBusy) { d.appendChild(mk('button', 'btn', t('doc.cancel'), () => api.docStop())); return; }
+  if (activeDoc.parts > 1) d.appendChild(mk('button', 'btn', t('doc.sum'), () => { if (busy) return; $('input').value = t('doc.sumPrompt'); send(); }));
+  d.appendChild(mk('button', 'ghost', t('doc.remove'), () => { if (busy) return; api.docRemove(activeDoc.id); activeDoc = null; renderDocBar(); }));
+}
+
+async function openDoc() {
+  if (busy || docReading) return;
+  docReading = true; docStatus = t('doc.reading'); renderDocBar();
+  const off = api.onDocProgress((p) => { if (p && p.page) { docStatus = t('doc.readingPage', { i: p.page, n: p.pages }); renderDocBar(); } });
+  let r;
+  try { r = await api.docOpen(L); } catch { r = { ok: false, error: 'doc-read-failed' }; }
+  if (typeof off === 'function') off();
+  docReading = false;
+  if (r.ok) {
+    if (activeDoc) api.docRemove(activeDoc.id);
+    activeDoc = r.doc;
+    bubble('assistant', t(r.doc.kind === 'card' ? 'doc.loadedCard' : 'doc.loaded', { name: r.doc.name }));
+  } else if (!r.canceled) bubble('assistant', '⚠ ' + err(r.error));
+  renderDocBar();
+}
+
+function choose(title, lines, buttons) {
+  return new Promise((res) => {
+    $('mt').textContent = title; $('mb').textContent = ''; $('mf').textContent = '';
+    for (const l of lines) $('mb').appendChild(mk('p', '', l));
+    for (const b of buttons) $('mf').appendChild(mk('button', b.cls, b.label, () => { $('modal').hidden = true; res(b.id); }));
+    $('modal').hidden = false;
+  });
+}
+
+// Devuelve true si hizo el resumen (la pregunta ya está contestada)
+async function summarizeDoc() {
+  const pl = await api.docPlan(activeDoc.id);
+  if (!pl.ok) { if (pl.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(pl.error)); return true; }
+  const tq = fmtDur(pl.quickParts * pl.secPerPart), tf = fmtDur(pl.parts * pl.secPerPart);
+  const buttons = [{ id: 'quick', cls: 'btn', label: t('doc.quick', { n: pl.quickParts, t: tq }) }];
+  if (pl.parts > pl.quickParts) buttons.push({ id: 'full', cls: 'ghost', label: t('doc.full', { n: pl.parts, t: tf }) });
+  buttons.push({ id: 'no', cls: 'ghost', label: t('doc.cancel') });
+  const mode = await choose(t('doc.sumTitle', { name: activeDoc.name }), [t('doc.sumBody', { parts: pl.parts })], buttons);
+  if (mode === 'no') { bubble('assistant', t('doc.cancelled')); return true; }
+  docBusy = true; renderDocBar();
+  const b = bubble('assistant', t('doc.sumRunning', { i: 0, n: mode === 'full' ? pl.parts : pl.quickParts, t: mode === 'full' ? tf : tq }));
+  const off = api.onDocProgress((p) => {
+    if (!p || !p.phase) return;
+    b.textContent = p.phase === 'map' ? t('doc.sumRunning', { i: p.i, n: p.n, t: fmtDur(p.etaSec) }) : p.phase === 'reduce' ? t('doc.sumReduce', { i: p.i, n: p.n }) : t('doc.sumFinal');
+  });
+  let r;
+  try { r = await api.docSummarize(activeDoc.id, mode, L); } catch { r = { ok: false, error: 'engine-error' }; }
+  if (typeof off === 'function') off();
+  docBusy = false; renderDocBar();
+  if (!r.ok) { b.textContent = '⚠ ' + err(r.error); return true; }
+  const note = r.mode === 'full' ? t('doc.sumNoteFull', { t: r.totalParts }) : t('doc.sumNote', { u: r.usedParts, t: r.totalParts });
+  const out = r.text + '\n\n' + note;
+  setText(b, out); addCopy(b);
+  cur.messages.push({ role: 'assistant', content: out });
+  await save();
   return true;
 }
 
@@ -236,7 +383,7 @@ async function webStep(text) {
   b.textContent = t('web.searching', { q: a.text });
   const r = await api.webSearch(a.text);
   if (!r.ok) { b.textContent = '⚠ ' + err(r.error) + ' ' + t('web.noNet'); return { ctx: '', sources: '' }; }
-  b.textContent = t('web.results', { q: a.text }) + '\n' + r.results.map((x, i) => `[${i + 1}] ${x.title}\n    ${x.url}`).join('\n');
+  setText(b, t('web.results', { q: a.text }) + '\n' + r.results.map((x, i) => `[${i + 1}] ${x.title}\n    ${x.url}`).join('\n'));
   const ctx = t('p.webctx') + '\n' + r.results.map((x, i) => `[${i + 1}] ${x.title}: ${x.snippet}`).join('\n');
   return { ctx, sources: '\n\n' + t('web.sources') + '\n' + r.results.map((x, i) => `[${i + 1}] ${x.url}`).join('\n') };
 }
@@ -252,15 +399,25 @@ async function send() {
   if (cur.messages.length === 1) cur.title = text.slice(0, 40);
   bubble('user', text); renderList();
   if (!(await ensureAI())) return fin();
+  if (activeDoc && activeDoc.parts > 1 && isSummary(text)) { await summarizeDoc(); return fin(); }
+  let docText = '';
+  if (activeDoc) {
+    const c = await api.docContext(activeDoc.id, text);
+    if (c.ok) { docText = t(activeDoc.kind === 'card' ? 'p.card' : 'p.doc', { name: activeDoc.name }) + '\n\n' + c.text; if (c.noMatch) bubble('assistant', t('doc.noMatch')); }
+    else { if (c.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(c.error)); return fin(); }
+  }
   let web = { ctx: '', sources: '' };
   if (webMode) web = await webStep(text);
-  const sys = { role: 'system', content: t('p.system') + (web.ctx ? '\n\n' + web.ctx : '') };
+  const sys = { role: 'system', content: t('p.system') + (docText ? '\n\n' + docText : '') + (web.ctx ? '\n\n' + web.ctx : '') };
   const out = bubble('assistant', '…'); let acc = '';
   window.__tok = (tk) => { acc += tk; out.textContent = acc; $('msgs').scrollTop = 1e9; };
-  const r = await api.chat([sys, ...cur.messages.slice(-20)]);
+  generating = true; $('send').textContent = t('stop'); $('send').disabled = false;
+  const r = await api.chat([sys, ...cur.messages.slice(-20)], { precise: !!docText });
+  generating = false; $('send').textContent = t('send');
   if (r.error) acc += (acc ? '\n\n' : '') + '⚠ ' + err(r.error);
   if (acc && web.sources) acc += web.sources;
-  out.textContent = acc || t('noReply');
+  setText(out, acc || t('noReply'));
+  if (acc) addCopy(out);
   cur.messages.push({ role: 'assistant', content: acc });
   await save();
   if (speakOn && acc) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(acc); u.lang = L === 'es' ? 'es-ES' : 'en-US'; speechSynthesis.speak(u); }
@@ -350,6 +507,7 @@ async function openModels() {
 async function init() {
   try { settings = await api.getSettings(); } catch { /* se usan los valores por defecto */ }
   applySettings();
+  try { $('ver').textContent = 'Mi Claude PRO v' + (await api.getVersion()); } catch { /* sin versión */ }
   await resolveLang();
   try { chats = await api.loadChats(); } catch { chats = []; }
   cur = chats[0] || null;
@@ -359,20 +517,14 @@ async function init() {
   api.onUpdateAvailable(showBanner);
   api.onUpdateStatus((s) => { const b = $('banner'); b.hidden = false; b.textContent = T[L]['us.' + s] ? t('us.' + s) : String(s); });
   $('new').onclick = newChat;
-  $('send').onclick = send;
+  $('send').onclick = () => (generating ? api.stop() : send());
   $('input').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
   $('theme').onclick = async () => { settings.theme = settings.theme === 'dark' ? 'light' : 'dark'; settings = await api.setSettings(settings); applySettings(); };
   $('bigger').onclick = async () => { settings.fontSize += 1; settings = await api.setSettings(settings); applySettings(); };
   $('smaller').onclick = async () => { settings.fontSize -= 1; settings = await api.setSettings(settings); applySettings(); };
   $('speak').onclick = () => { speakOn = !speakOn; $('speak').textContent = speakOn ? '🔊' : '🔈'; if (!speakOn) speechSynthesis.cancel(); };
   $('mic').onclick = toggleMic;
-  $('attach').onclick = () => $('file').click();
-  $('file').onchange = () => {
-    const f = $('file').files[0]; if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { $('input').value = t('file.name', { n: f.name }) + '\n' + String(r.result).slice(0, 16000) + '\n\n' + $('input').value; };
-    r.readAsText(f); $('file').value = '';
-  };
+  $('attach').onclick = openDoc;
   $('upd').onclick = checkApp;
   $('models').onclick = openModels;
   $('web').onclick = () => { webMode = !webMode; $('web').classList.toggle('on', webMode); $('web').textContent = webMode ? '🌐 ' + t('yes') : '🌐'; };
