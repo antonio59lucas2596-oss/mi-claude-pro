@@ -180,13 +180,13 @@ async function start() {
   try { return await starting; } finally { starting = null; }
 }
 
-async function chat(messages, onToken, signal) {
+async function chat(messages, onToken, signal, opts = {}) {
   try {
     const body = fit(messages);
     const p = await start();
     const res = await fetch(`http://127.0.0.1:${p}/v1/chat/completions`, {
       method: 'POST', headers: headers(),
-      body: JSON.stringify({ messages: body, stream: true, temperature: 0.7 }), signal
+      body: JSON.stringify({ messages: body, stream: true, temperature: opts.precise ? 0.2 : 0.7 }), signal
     });
     if (!res.ok || !res.body) throw new Error('engine-error');
     const dec = new TextDecoder();
@@ -206,14 +206,15 @@ async function chat(messages, onToken, signal) {
 }
 
 // Respuesta corta sin streaming (consultas de búsqueda, revisiones de la IA)
-async function complete(messages, maxTokens = 200) {
+async function complete(messages, maxTokens = 200, opts = {}) {
   try {
     const body = fit(messages);
     const p = await start();
+    const timeout = AbortSignal.timeout(Math.min(600000, Math.max(5000, Number(opts.timeoutMs) || 60000)));
     const res = await fetch(`http://127.0.0.1:${p}/v1/chat/completions`, {
       method: 'POST', headers: headers(),
       body: JSON.stringify({ messages: body, stream: false, temperature: 0.3, max_tokens: maxTokens }),
-      signal: AbortSignal.timeout(60000)
+      signal: opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout
     });
     if (!res.ok) throw new Error('engine-error');
     const j = await res.json();

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, session, Menu, dialog, clipboard, shell } = require('electron');
 const path = require('path');
 const store = require('./store');
 const llama = require('./llama');
@@ -6,11 +6,13 @@ const updater = require('./updater');
 const whisper = require('./whisper');
 const web = require('./web');
 const models = require('./models');
+const docs = require('./docs');
 
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
 
 let win = null;
 let abort = null;
+let docAbort = null;
 let lastUpdate = null;
 
 const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
@@ -56,6 +58,16 @@ function start() {
   session.defaultSession.setPermissionCheckHandler((wc, perm, _o, details) => micOnly(wc, perm, details));
 
   handle('app:locale', () => app.getLocale());
+  handle('app:version', () => app.getVersion());
+  // Copiar al portapapeles y abrir enlaces: solo desde la ventana de la app, y solo enlaces http(s)
+  handle('clip:copy', (_e, text) => { clipboard.writeText(String(text || '').slice(0, 500000)); return true; });
+  handle('link:open', (_e, url) => {
+    let u;
+    try { u = new URL(String(url)); } catch { return false; }
+    if (!/^https?:$/.test(u.protocol) || String(url).length > 2000) return false;
+    shell.openExternal(u.href);
+    return true;
+  });
 
   handle('voice:status', () => whisper.status());
   handle('voice:download', async () => {
@@ -85,12 +97,12 @@ function start() {
     try { await llama.download((p) => send('ai:progress', p)); return { ok: true }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
-  handle('ai:chat', async (_e, messages) => {
+  handle('ai:chat', async (_e, messages, o) => {
     if (!Array.isArray(messages)) return { ok: false, error: 'invalid-request' };
     if (abort) abort.abort();
     const ctrl = new AbortController();
     abort = ctrl;
-    try { await llama.chat(messages, (t) => send('ai:token', t), ctrl.signal); return { ok: true }; }
+    try { await llama.chat(messages, (t) => send('ai:token', t), ctrl.signal, { precise: !!(o && o.precise) }); return { ok: true }; }
     catch (e) { return { ok: e.name === 'AbortError', error: e.name === 'AbortError' ? null : e.message }; }
     finally { if (abort === ctrl) abort = null; }
   });
@@ -114,6 +126,40 @@ function start() {
     try { await updater.install(lastUpdate, (s) => send('update:status', s)); return { ok: true }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
+
+  // Documentos largos (PDF, Word, texto): se leen aquí, en tu PC; la ventana solo recibe un resumen de datos
+  handle('doc:open', async (_e, lang) => {
+    const r = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Documents / Documentos', extensions: docs.EXT.map((x) => x.slice(1)) }, { name: 'All files / Todos los archivos', extensions: ['*'] }]
+    });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    try { return { ok: true, doc: await docs.open(r.filePaths[0], (p) => send('doc:progress', p), lang === 'en' ? 'en' : 'es') }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  handle('doc:context', (_e, id, q) => {
+    try { return { ok: true, ...docs.context(String(id), String(q || '').slice(0, 500)) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  handle('doc:plan', (_e, id) => {
+    try { return { ok: true, ...docs.plan(String(id)) }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  handle('doc:summarize', async (_e, id, mode, lang) => {
+    if (docAbort) docAbort.abort();
+    const ctrl = new AbortController();
+    docAbort = ctrl;
+    try {
+      const r = await docs.summarize(String(id), {
+        mode: mode === 'full' ? 'full' : 'quick', lang: lang === 'en' ? 'en' : 'es', signal: ctrl.signal,
+        onProgress: (p) => send('doc:progress', p), complete: llama.complete
+      });
+      return { ok: true, ...r };
+    } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'cancelled' : e.message }; }
+    finally { if (docAbort === ctrl) docAbort = null; }
+  });
+  handle('doc:stop', () => { if (docAbort) docAbort.abort(); });
+  handle('doc:remove', (_e, id) => { docs.remove(String(id)); });
 
   handle('web:search', async (_e, q) => {
     const query = String(q || '').slice(0, 300).trim();
