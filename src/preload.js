@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('api', {
   modelsUse: (f) => ipcRenderer.invoke('models:use', f),
   onModelProgress: (cb) => on('models:progress', cb),
   docOpen: (lang) => ipcRenderer.invoke('doc:open', lang),
-  docContext: (id, q) => ipcRenderer.invoke('doc:context', id, q),
+  docContext: (id, q, full) => ipcRenderer.invoke('doc:context', id, q, full),
   docPlan: (id) => ipcRenderer.invoke('doc:plan', id),
   docSummarize: (id, mode, lang) => ipcRenderer.invoke('doc:summarize', id, mode, lang),
   docStop: () => ipcRenderer.invoke('doc:stop'),

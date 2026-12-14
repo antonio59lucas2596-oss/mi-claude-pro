@@ -3,6 +3,7 @@
 const { app } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const net = require('net');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
@@ -16,8 +17,10 @@ const MODEL_FILE = 'qwen2.5-3b-instruct-q4_k_m.gguf';
 const MODEL_URL = `https://huggingface.co/${MODEL_REPO}/resolve/main/${MODEL_FILE}`;
 const SAFE = /^[\w.-]+\.gguf$/;
 
-const CTX = 8192;                                   // contexto del motor (tokens)
-const MAX_CHARS = (CTX - 1024) * 3;                 // lo que cabe de entrada, dejando sitio a la respuesta
+const BIG = os.totalmem() >= 10 * 2 ** 30;           // con 10 GB de RAM o más, la IA recuerda el doble
+const CTX = BIG ? 16384 : 8192;                     // contexto del motor (tokens)
+const MAX_CHARS = BIG ? 36000 : 18000;              // lo que cabe de entrada, dejando sitio a la respuesta
+const docBudget = () => Math.max(8000, MAX_CHARS - 6000);   // texto de un documento que cabe entero
 const IDLE_MS = 60000;
 const ROLES = new Set(['system', 'user', 'assistant']);
 const KNOWN = new Set(['engine-missing', 'model-missing', 'engine-crashed', 'engine-timeout', 'engine-error',
@@ -222,4 +225,4 @@ async function complete(messages, maxTokens = 200, opts = {}) {
   } catch (e) { throw wrap(e); }
 }
 
-module.exports = { status, download, chat, complete, stop, activeName, SAFE };
+module.exports = { status, download, chat, complete, stop, activeName, docBudget, SAFE };

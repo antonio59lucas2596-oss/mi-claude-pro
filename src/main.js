@@ -134,11 +134,17 @@ function start() {
       filters: [{ name: 'Documents / Documentos', extensions: docs.EXT.map((x) => x.slice(1)) }, { name: 'All files / Todos los archivos', extensions: ['*'] }]
     });
     if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
-    try { return { ok: true, doc: await docs.open(r.filePaths[0], (p) => send('doc:progress', p), lang === 'en' ? 'en' : 'es') }; }
-    catch (e) { return { ok: false, error: e.message }; }
+    try { return { ok: true, doc: { ...(await docs.open(r.filePaths[0], (p) => send('doc:progress', p), lang === 'en' ? 'en' : 'es')), fullMax: llama.docBudget() } }; }
+    catch (e) { return { ok: false, error: e.message, detail: e.detail }; }
   });
-  handle('doc:context', (_e, id, q) => {
-    try { return { ok: true, ...docs.context(String(id), String(q || '').slice(0, 500)) }; }
+  handle('doc:context', (_e, id, q, full) => {
+    try {
+      if (full) {                                   // «Abrir completo»: todo el texto o nada
+        const c = docs.context(String(id), String(q || '').slice(0, 500), llama.docBudget());
+        return c.whole ? { ok: true, ...c } : { ok: false, error: 'doc-too-long', max: llama.docBudget() };
+      }
+      return { ok: true, ...docs.context(String(id), String(q || '').slice(0, 500)) };
+    }
     catch (e) { return { ok: false, error: e.message }; }
   });
   handle('doc:plan', (_e, id) => {

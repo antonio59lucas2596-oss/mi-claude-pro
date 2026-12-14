@@ -11,9 +11,11 @@ const MAX_CARD = 2 * 1024 * 1024 * 1024;     // 2 GB (otros archivos: solo se ca
 const MAX_CHARS = 8000000;                   // texto máximo por documento
 const ZIP_ENTRY = 50 * 1024 * 1024;          // máximo por archivo dentro de un ZIP
 const ZIP_TOTAL = 300 * 1024 * 1024;         // máximo total que se lee de un ZIP
-const ZIP_FILES = 2000;
-const TEXT_EXT = ['.txt', '.md', '.csv', '.json', '.js', '.py', '.html', '.htm', '.css', '.log', '.xml', '.yml', '.yaml'];
+const TEXT_EXT = ['.txt', '.md', '.csv', '.tsv', '.json', '.js', '.ts', '.tsx', '.jsx', '.py', '.html', '.htm', '.css', '.scss', '.log', '.xml', '.yml', '.yaml', '.svg', '.tex',
+  '.bat', '.cmd', '.ps1', '.sh', '.vbs', '.ini', '.cfg', '.conf', '.toml', '.properties', '.gradle', '.sql',
+  '.java', '.kt', '.c', '.cpp', '.h', '.hpp', '.cs', '.go', '.rs', '.php', '.rb', '.swift', '.dart', '.lua', '.vue', '.srt', '.vtt'];
 const PACK_EXT = ['.zip', '.epub', '.xlsx', '.pptx', '.odt'];
+const BINARY_EXT = ['.exe', '.dll', '.sys', '.scr', '.msi', '.iso', '.bin', '.dat', '.img', '.jar', '.class', '.apk', '.so', '.o', '.obj', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.ico', '.webp', '.mp3', '.mp4', '.wav', '.avi', '.mkv', '.7z', '.rar', '.gz', '.tar'];
 const EXT = ['.pdf', '.docx', ...PACK_EXT, ...TEXT_EXT];
 const KNOWN = new Set(['doc-unsupported', 'doc-too-big', 'doc-no-text', 'doc-protected', 'doc-read-failed',
   'doc-engine-missing', 'doc-not-found', 'invalid-request']);
@@ -31,8 +33,22 @@ const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,
 const tokens = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
 
 function decodeText(buf) {
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf.subarray(2));
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder('utf-16be').decode(buf.subarray(2));
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^\uFEFF/, ''); }
   catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+
+// ¿Parece texto aunque su extensión no sea conocida? (sin bytes nulos y casi todo imprimible)
+function looksLikeText(file) {
+  const b = Buffer.alloc(8192);
+  let n = 0;
+  try { const fd = fs.openSync(file, 'r'); try { n = fs.readSync(fd, b, 0, 8192, 0); } finally { fs.closeSync(fd); } } catch { return false; }
+  if (n < 20) return false;                      // un archivo casi vacío no sirve como documento
+  if (n >= 2 && ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff))) return true;   // UTF-16 con BOM
+  let bad = 0;
+  for (let i = 0; i < n; i++) { const c = b[i]; if (c === 0) return false; if (c < 7 || (c > 13 && c < 32 && c !== 27)) bad++; }
+  return bad / n < 0.02;
 }
 
 async function readPdf(buf, onProgress = () => {}) {
@@ -163,27 +179,60 @@ async function readPptx(zip) {
   return slides;           // cada diapositiva cuenta como una «página»
 }
 
-// Contenido de un ZIP: lista de archivos y, de los que se pueden leer, su texto
-async function readZip(zip, zipName) {
-  const files = Object.values(zip.files).filter((e) => !e.dir).slice(0, ZIP_FILES);
-  const list = [], body = [];
-  let total = 0;
-  for (const e of files) {
-    const ext = path.extname(e.name).toLowerCase(), size = declared(e);
-    const readable = ['.pdf', '.docx', '.xlsx', '.pptx', '.odt', '.epub', ...TEXT_EXT].includes(ext);
-    let note = '';
-    if (!readable) note = ' (no se lee: tipo no admitido)';
-    else if (size > ZIP_ENTRY || total + size > ZIP_TOTAL) note = ' (no se lee: demasiado grande)';
-    list.push(`- ${e.name} (${size} bytes)${note}`);
-    if (note) continue;
-    try {
-      const buf = Buffer.from(await e.async('uint8array'));
-      total += buf.length;
-      const t = await extractBuffer(buf, ext);
-      if (t.trim()) body.push(`=== ${e.name} ===\n${t.trim()}`);
-    } catch { list[list.length - 1] += ' (no se pudo leer)'; }
-  }
-  return `Contenido del ZIP «${zipName}» (${files.length} archivos):\n${list.join('\n')}\n\n${body.join('\n\n')}`;
+// Contenido de un ZIP: lista de archivos y, de los que se pueden leer, su texto.
+// Se lee desde el disco entrada por entrada (yauzl): un ZIP de 2 GB no se carga entero en memoria.
+const LIST_MAX = 300;                        // nombres que se muestran en la lista
+const ZIP_SCAN = 50000;                      // entradas que se recorren como máximo
+const READABLE = ['.pdf', '.docx', '.xlsx', '.pptx', '.odt', '.epub', ...TEXT_EXT];
+
+function readZipFile(file, zipName) {
+  let yauzl;
+  try { yauzl = require('yauzl'); } catch { return Promise.reject(new Error('doc-engine-missing')); }
+  return new Promise((resolve, reject) => {
+    yauzl.open(file, { lazyEntries: true, autoClose: true, validateEntrySizes: true }, (err, zip) => {
+      if (err) return reject(new Error('doc-read-failed'));
+      const list = [], body = [];
+      let total = 0, files = 0, extra = 0, scanned = 0;
+      const finish = () => resolve(`Contenido del ZIP «${zipName}» (${files} archivos${scanned >= ZIP_SCAN ? ', se revisaron los primeros ' + ZIP_SCAN : ''}):\n${list.join('\n')}${extra ? `\n… y ${extra} archivos más` : ''}\n\n${body.join('\n\n')}`);
+      const note = (n) => { if (list.length < LIST_MAX) list[list.length - 1] += n; };
+      const add = (line) => { if (list.length < LIST_MAX) list.push(line); else extra++; };
+      zip.on('error', () => reject(new Error('doc-read-failed')));
+      zip.on('end', finish);
+      zip.on('entry', (e) => {
+        if (/\/$/.test(e.fileName)) return zip.readEntry();            // carpeta
+        files++; scanned++;
+        if (scanned > ZIP_SCAN) return zip.close() || finish();
+        const ext = path.extname(e.fileName).toLowerCase(), size = e.uncompressedSize;
+        const listed = list.length < LIST_MAX;
+        add(`- ${e.fileName} (${size} bytes)`);
+        let why = '';
+        if (!READABLE.includes(ext)) why = ' (no se lee: tipo no admitido)';
+        else if (size > ZIP_ENTRY || total + size > ZIP_TOTAL) why = ' (no se lee: demasiado grande)';
+        else if (e.isEncrypted && e.isEncrypted()) why = ' (no se lee: protegido con contraseña)';
+        if (why) { if (listed) note(why); return zip.readEntry(); }
+        let moved = false;
+        const next = () => { if (!moved) { moved = true; zip.readEntry(); } };     // solo una vez por entrada
+        zip.openReadStream(e, (er, stream) => {
+          if (er) { if (listed) note(' (no se pudo leer)'); return next(); }
+          const chunks = []; let got = 0;
+          stream.on('data', (c) => {
+            got += c.length;
+            if (got > ZIP_ENTRY) { stream.destroy(); if (listed) note(' (no se lee: demasiado grande)'); next(); } else chunks.push(c);
+          });
+          stream.on('error', () => { if (listed) note(' (no se pudo leer)'); next(); });
+          stream.on('end', async () => {
+            try {
+              const buf = Buffer.concat(chunks); total += buf.length;
+              const t = await extractBuffer(buf, ext);
+              if (t.trim()) body.push(`=== ${e.fileName} ===\n${t.trim()}`);
+            } catch { if (listed) note(' (no se pudo leer)'); }
+            next();
+          });
+        });
+      });
+      zip.readEntry();
+    });
+  });
 }
 
 // Devuelve el texto de cualquier archivo admitido a partir de sus datos
@@ -248,7 +297,8 @@ const CARD = {
     gui: 'aplicación con ventana', console: 'aplicación de consola', other: 'otro', dll: 'Es una biblioteca (DLL)',
     types: { pe: 'programa o biblioteca de Windows (ejecutable PE)', zip: 'archivo ZIP', pdf: 'documento PDF', png: 'imagen PNG', jpg: 'imagen JPEG', gif: 'imagen GIF', '7z': 'archivo comprimido 7-Zip',
       rar: 'archivo comprimido RAR', gz: 'archivo comprimido GZIP', elf: 'programa de Linux (ELF)', ole: 'documento o instalador antiguo de Microsoft (.doc, .xls, .ppt, .msi…)', mp3: 'audio MP3', ogg: 'audio/vídeo Ogg', riff: 'audio o vídeo (WAV/AVI)' },
-    note: 'Aviso: con esta ficha no es posible saber si el archivo es seguro. Se puede comprobar con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.'
+    note: 'Aviso: con esta ficha no es posible saber si el archivo es seguro. Se puede comprobar con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.',
+    strings: 'Textos legibles encontrados dentro del archivo (muestra sin interpretar; no es el código del programa)'
   },
   en: {
     title: 'File card (it was not opened or run; only its header data was read)',
@@ -257,7 +307,8 @@ const CARD = {
     gui: 'windowed application', console: 'console application', other: 'other', dll: 'Is a library (DLL)',
     types: { pe: 'Windows program or library (PE executable)', zip: 'ZIP archive', pdf: 'PDF document', png: 'PNG image', jpg: 'JPEG image', gif: 'GIF image', '7z': '7-Zip archive',
       rar: 'RAR archive', gz: 'GZIP archive', elf: 'Linux program (ELF)', ole: 'old Microsoft document or installer (.doc, .xls, .ppt, .msi…)', mp3: 'MP3 audio', ogg: 'Ogg audio/video', riff: 'audio or video (WAV/AVI)' },
-    note: 'Notice: this card is not enough to know whether the file is safe. You can check it with Microsoft Defender or by looking up the SHA-256 fingerprint on virustotal.com.'
+    note: 'Notice: this card is not enough to know whether the file is safe. You can check it with Microsoft Defender or by looking up the SHA-256 fingerprint on virustotal.com.',
+    strings: 'Readable text found inside the file (uninterpreted sample; this is not the program code)'
   }
 };
 
@@ -299,6 +350,48 @@ function peInfo(fd, size) {
   } catch { return null; }
 }
 
+// Textos legibles que hay dentro de un archivo binario (como el programa «strings»): nombres, direcciones, bibliotecas…
+function stringsSample(file, size) {
+  const take = (fd, pos, len) => { const b = Buffer.alloc(len); const n = fs.readSync(fd, b, 0, len, pos); return b.subarray(0, n).toString('latin1'); };
+  let chunk = '';
+  try {
+    const fd = fs.openSync(file, 'r');
+    try {
+      chunk = take(fd, 0, Math.min(size, 6 * 1024 * 1024));
+      if (size > 8 * 1024 * 1024) chunk += '\n' + take(fd, size - 2 * 1024 * 1024, 2 * 1024 * 1024);
+    } finally { fs.closeSync(fd); }
+  } catch { return []; }
+  const found = new Map();
+  const add = (t) => {
+    t = t.trim();
+    if (t.length < 6 || t.length > 140 || (t.match(/[A-Za-z]/g) || []).length < 4 || found.has(t)) return;
+    let score = 0;
+    if (/https?:\/\//i.test(t)) score += 5;
+    if (/\.(dll|exe|sys)\b/i.test(t)) score += 3;
+    if (/copyright|company|product|description|original|version|publisher|signed|verisign|digicert/i.test(t)) score += 4;
+    if (/HKEY|\\Software\\|powershell|cmd\.exe|%appdata%|\.onion|password|token/i.test(t)) score += 3;
+    if (score === 0) {                       // sin pistas claras: solo frases hechas de palabras reales (no restos de código máquina)
+      const isWord = (w) => {
+        if (w.length < 4 || !/^[A-Z]?[a-z]+$/.test(w)) return false;
+        const v = (w.match(/[aeiou]/gi) || []).length / w.length;
+        return v >= 0.28 && v <= 0.7 && !/[^aeiou]{4,}/i.test(w);
+      };
+      const nat = t.split(/[^A-Za-z]+/).filter(isWord).join('').length;
+      if (nat / t.length < 0.6) return;
+      if (!/\s/.test(t) && t.replace(/[^A-Za-z]/g, '').length < 8) return;     // una palabra suelta corta casi nunca es útil
+    }
+    found.set(t, score);
+  };
+  for (const m of chunk.matchAll(/[\x20-\x7e]{6,}/g)) add(m[0]);
+  for (const m of chunk.matchAll(/(?:[\x20-\x7e]\x00){6,}/g)) add(m[0].replace(/\x00/g, ''));
+  const all = [...found.entries()];
+  const top = all.filter(([, sc]) => sc > 0).sort((a, b) => b[1] - a[1]).slice(0, 80).map(([t]) => t);
+  const rest = all.filter(([, sc]) => sc === 0).slice(0, 25).map(([t]) => t);
+  let out = [], used = 0;
+  for (const t of [...top, ...rest]) { if (used + t.length > 5000) break; out.push(t); used += t.length + 3; }
+  return out;
+}
+
 function sha256File(file) {
   return new Promise((ok, fail) => {
     const h = crypto.createHash('sha256');
@@ -323,6 +416,8 @@ async function fileCard(file, st, lang) {
     lines.push(`${C.arch}: ${pe.arch}`, `${C.sub}: ${pe.sub === 2 ? C.gui : pe.sub === 3 ? C.console : C.other}`, `${C.dll}: ${pe.dll ? C.yes : C.no}`,
       `${C.date}: ${d}`, `${C.sig}: ${pe.signed ? C.yes : C.no}`);
   }
+  const st2 = stringsSample(file, st.size);
+  if (st2.length) lines.push('', `${C.strings}:`, ...st2.map((x) => '- ' + x));
   lines.push('', C.note);
   return lines.join('\n');
 }
@@ -333,17 +428,19 @@ async function open(file, onProgress = () => {}, lang = 'es') {
   let st;
   try { st = fs.statSync(file); } catch { throw new Error('doc-read-failed'); }
   if (!st.isFile()) throw new Error('doc-read-failed');
-  const card = !EXT.includes(ext);
-  if (st.size > (card ? MAX_CARD : MAX_FILE)) throw new Error('doc-too-big');
+  const known = EXT.includes(ext);
+  const asText = !known && !BINARY_EXT.includes(ext) && st.size <= MAX_FILE && looksLikeText(file);
+  const card = !known && !asText;
+  if (st.size > (card || ext === '.zip' ? MAX_CARD : MAX_FILE)) throw new Error('doc-too-big');
   try {
     let text, pages = null;
     if (card) text = await fileCard(file, st, lang);
+    else if (ext === '.zip') text = await readZipFile(file, path.basename(file));
     else {
       const buf = fs.readFileSync(file);
       if (ext === '.pdf') { const p = await readPdf(buf, onProgress); pages = p.length; text = p.join('\f'); }
       else if (ext === '.pptx') { const sl = await readPptx(await loadZip(buf)); pages = sl.length; text = sl.join('\f'); }
-      else if (ext === '.zip') text = await readZip(await loadZip(buf), path.basename(file));
-      else text = await extractBuffer(buf, ext);
+      else text = await extractBuffer(buf, asText ? '.txt' : ext);
       text = text.replace(/\r\n?/g, '\n').replace(/\u0000/g, '');
       if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS);
       if (text.replace(/[\s\f]/g, '').length < 20) throw new Error('doc-no-text');
@@ -354,7 +451,11 @@ async function open(file, onProgress = () => {}, lang = 'es') {
     docs.set(id, doc);
     if (docs.size > 3) docs.delete(docs.keys().next().value);   // solo se guardan los 3 últimos
     return { id, name: doc.name, chars: text.length, pages, parts: Math.ceil(text.length / SUMMARY_PART), kind: doc.kind };
-  } catch (e) { throw new Error(KNOWN.has(e.message) ? e.message : 'doc-read-failed'); }
+  } catch (e) {
+    const out = new Error(KNOWN.has(e.message) ? e.message : 'doc-read-failed');
+    if (!KNOWN.has(e.message)) out.detail = String(e.message || e).slice(0, 120);
+    throw out;
+  }
 }
 
 const get = (id) => { const d = docs.get(String(id)); if (!d) throw new Error('doc-not-found'); return d; };
