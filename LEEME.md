@@ -23,7 +23,7 @@ Pulsa 📎 y elige un archivo. Arriba del cuadro de mensaje aparece su nombre.
 - Un modelo pequeño puede equivocarse: revisa lo importante en el documento original.
 
 ## Programas y otros archivos (.exe, .dll…)
-Nunca se abren ni se ejecutan. La app crea una **ficha técnica**: tamaño, huella SHA-256, tipo detectado y, en programas de Windows, arquitectura y si contienen firma digital (sin verificarla), más una muestra de los textos legibles que hay dentro (nombre, empresa, bibliotecas…). La IA no puede leer el código de un programa.
+Nunca se abren ni se ejecutan. La app crea una **ficha técnica**: tamaño, huella SHA-256, tipo detectado y, en programas de Windows, arquitectura y si contienen firma digital (sin verificarla), más los datos de versión (empresa, producto), las secciones, las bibliotecas y funciones de Windows que importa, los nombres de la firma digital y una muestra de textos legibles. Con eso la IA puede explicar qué parece ser el programa, pero **no puede leer su código**. Incluye un enlace para buscar la huella en VirusTotal (solo busca la huella; el archivo no se sube).
 La ficha **no demuestra que un archivo sea seguro**: compruébalo con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.
 
 ## Internet: siempre con tu permiso
