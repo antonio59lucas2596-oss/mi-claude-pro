@@ -298,7 +298,12 @@ const CARD = {
     types: { pe: 'programa o biblioteca de Windows (ejecutable PE)', zip: 'archivo ZIP', pdf: 'documento PDF', png: 'imagen PNG', jpg: 'imagen JPEG', gif: 'imagen GIF', '7z': 'archivo comprimido 7-Zip',
       rar: 'archivo comprimido RAR', gz: 'archivo comprimido GZIP', elf: 'programa de Linux (ELF)', ole: 'documento o instalador antiguo de Microsoft (.doc, .xls, .ppt, .msi…)', mp3: 'audio MP3', ogg: 'audio/vídeo Ogg', riff: 'audio o vídeo (WAV/AVI)' },
     note: 'Aviso: con esta ficha no es posible saber si el archivo es seguro. Se puede comprobar con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.',
-    strings: 'Textos legibles encontrados dentro del archivo (muestra sin interpretar; no es el código del programa)'
+    strings: 'Textos legibles encontrados dentro del archivo (muestra sin interpretar; no es el código del programa)',
+    ver: 'Datos de versión que declara el programa', vk: { CompanyName: 'Empresa', FileDescription: 'Descripción', ProductName: 'Producto', FileVersion: 'Versión del archivo', ProductVersion: 'Versión del producto', OriginalFilename: 'Nombre original', LegalCopyright: 'Copyright' },
+    secs: 'Secciones del programa (nombre, tamaño, entropía de 0 a 8)', packed: 'Entropía alta (más de 7,2): suele indicar datos comprimidos o cifrados; por sí sola no demuestra nada malo',
+    imps: 'Bibliotecas de Windows que importa', notable: 'Funciones llamativas que importa (muchos programas legítimos las usan; no prueban nada por sí solas)',
+    cats: { red: 'red', procesos: 'procesos y memoria', registro: 'registro de Windows', 'servicios y arranque': 'servicios y arranque', 'teclado y pantalla': 'teclado, pantalla y portapapeles', cifrado: 'cifrado', archivos: 'archivos' },
+    cert: 'Nombres hallados dentro de la firma digital (sin verificar)', vt: 'Consultar la huella en VirusTotal (solo busca la huella; no sube el archivo)'
   },
   en: {
     title: 'File card (it was not opened or run; only its header data was read)',
@@ -308,7 +313,12 @@ const CARD = {
     types: { pe: 'Windows program or library (PE executable)', zip: 'ZIP archive', pdf: 'PDF document', png: 'PNG image', jpg: 'JPEG image', gif: 'GIF image', '7z': '7-Zip archive',
       rar: 'RAR archive', gz: 'GZIP archive', elf: 'Linux program (ELF)', ole: 'old Microsoft document or installer (.doc, .xls, .ppt, .msi…)', mp3: 'MP3 audio', ogg: 'Ogg audio/video', riff: 'audio or video (WAV/AVI)' },
     note: 'Notice: this card is not enough to know whether the file is safe. You can check it with Microsoft Defender or by looking up the SHA-256 fingerprint on virustotal.com.',
-    strings: 'Readable text found inside the file (uninterpreted sample; this is not the program code)'
+    strings: 'Readable text found inside the file (uninterpreted sample; this is not the program code)',
+    ver: 'Version data the program declares', vk: { CompanyName: 'Company', FileDescription: 'Description', ProductName: 'Product', FileVersion: 'File version', ProductVersion: 'Product version', OriginalFilename: 'Original name', LegalCopyright: 'Copyright' },
+    secs: 'Program sections (name, size, entropy from 0 to 8)', packed: 'High entropy (above 7.2): usually means compressed or encrypted data; by itself it proves nothing bad',
+    imps: 'Windows libraries it imports', notable: 'Notable functions it imports (many legitimate programs use them; they prove nothing by themselves)',
+    cats: { red: 'network', procesos: 'processes and memory', registro: 'Windows registry', 'servicios y arranque': 'services and startup', 'teclado y pantalla': 'keyboard, screen and clipboard', cifrado: 'encryption', archivos: 'files' },
+    cert: 'Names found inside the digital signature (not verified)', vt: 'Look up the fingerprint on VirusTotal (only looks up the fingerprint; the file is not uploaded)'
   }
 };
 
@@ -346,8 +356,92 @@ function peInfo(fd, size) {
     const sub = h.readUInt16LE(24 + 68);
     const secSize = got >= dirs + 8 * 5 ? h.readUInt32LE(dirs + 8 * 4 + 4) : 0;
     const arch = machine === 0x14c ? 'x86 (32 bits)' : machine === 0x8664 ? 'x64 (64 bits)' : machine === 0xaa64 ? 'ARM64' : '0x' + machine.toString(16);
-    return { arch, sub, dll: (chars & 0x2000) !== 0, ts, signed: secSize > 0 };
+    return { arch, sub, dll: (chars & 0x2000) !== 0, ts, signed: secSize > 0, off };
   } catch { return null; }
+}
+
+// Análisis estático de un programa de Windows (PE): versión, secciones, bibliotecas y funciones que importa, firma.
+// Solo se leen bytes de la cabecera y tablas; nunca se ejecuta nada. Cualquier fallo devuelve lo que se haya podido leer.
+const NOTABLE = [
+  ['red', /^(WinHttp\w+|Internet(Open|Connect|ReadFile)\w*|URLDownloadToFile\w*|socket|connect|send|recv|WSAStartup|getaddrinfo|HttpSendRequest\w*)$/],
+  ['procesos', /^(CreateProcess\w*|ShellExecute\w*|WinExec|OpenProcess|WriteProcessMemory|ReadProcessMemory|CreateRemoteThread|VirtualAlloc\w*|VirtualProtect\w*|NtUnmapViewOfSection|SetThreadContext)$/],
+  ['registro', /^(RegSetValue\w*|RegCreateKey\w*|RegOpenKey\w*|RegDeleteKey\w*)$/],
+  ['servicios y arranque', /^(CreateService\w*|OpenSCManager\w*|StartService\w*)$/],
+  ['teclado y pantalla', /^(SetWindowsHookEx\w*|GetAsyncKeyState|GetKeyboardState|GetForegroundWindow|BitBlt|GetClipboardData)$/],
+  ['cifrado', /^(Crypt\w+|BCrypt\w+)$/],
+  ['archivos', /^(DeleteFile\w*|MoveFile\w*|CopyFile\w*|FindFirstFile\w*)$/]
+];
+
+function peDeep(fd, size, off) {
+  const out = { sections: [], imports: [], version: {}, certNames: [], notable: {} };
+  const rd = (pos, len) => {
+    if (!(pos >= 0) || pos >= size || len <= 0) return Buffer.alloc(0);
+    const b = Buffer.alloc(Math.min(len, size - pos)); const n = fs.readSync(fd, b, 0, b.length, pos); return b.subarray(0, n);
+  };
+  try {
+    const h = rd(off, 24 + 240 + 40 * 96);
+    const nsec = Math.min(h.readUInt16LE(6), 96), optSize = h.readUInt16LE(20), plus = h.readUInt16LE(24) === 0x20b;
+    const dirs = 24 + (plus ? 112 : 96), dir = (i) => (h.length >= dirs + 8 * i + 8 ? [h.readUInt32LE(dirs + 8 * i), h.readUInt32LE(dirs + 8 * i + 4)] : [0, 0]);
+    const sec = [];
+    for (let i = 0; i < nsec; i++) {
+      const p = 24 + optSize + i * 40;
+      if (p + 40 > h.length) break;
+      sec.push({ name: h.toString('latin1', p, p + 8).replace(/\0.*$/, ''), vsize: h.readUInt32LE(p + 8), va: h.readUInt32LE(p + 12), rsize: h.readUInt32LE(p + 16), raw: h.readUInt32LE(p + 20) });
+    }
+    const toOff = (rva) => { for (const x of sec) if (rva >= x.va && rva < x.va + Math.max(x.vsize, x.rsize)) return x.raw + (rva - x.va); return -1; };
+    const cstr = (pos, max = 120) => { const b = rd(pos, max); const z = b.indexOf(0); return b.toString('latin1', 0, z < 0 ? b.length : z); };
+    // secciones con su entropía (0 a 8): un valor muy alto suele indicar datos comprimidos o cifrados
+    for (const x of sec) {
+      const b = rd(x.raw, Math.min(x.rsize, 262144)); let e = 0;
+      if (b.length > 1024) { const c = new Array(256).fill(0); for (const v of b) c[v]++; for (const n of c) if (n) { const p = n / b.length; e -= p * Math.log2(p); } }
+      out.sections.push({ name: x.name || '(sin nombre)', size: x.rsize, entropy: b.length > 1024 ? e : null });
+    }
+    // bibliotecas y funciones importadas
+    const [impRva] = dir(1), io = impRva ? toOff(impRva) : -1;
+    if (io >= 0) {
+      for (let i = 0; i < 300; i++) {
+        const d = rd(io + i * 20, 20);
+        if (d.length < 20 || d.readUInt32LE(12) === 0) break;
+        const dll = cstr(toOff(d.readUInt32LE(12)), 80), thunk = toOff(d.readUInt32LE(0) || d.readUInt32LE(16)), fns = [];
+        for (let k = 0; thunk >= 0 && k < 400; k++) {
+          const t = rd(thunk + k * (plus ? 8 : 4), plus ? 8 : 4);
+          if (t.length < (plus ? 8 : 4)) break;
+          const v = plus ? Number(t.readBigUInt64LE(0)) : t.readUInt32LE(0);
+          if (v === 0) break;
+          if (plus ? t.readUInt32LE(4) & 0x80000000 : v & 0x80000000) { fns.push('#ord'); continue; }
+          const nm = cstr(toOff(v & 0x7fffffff) + 2, 80);
+          if (nm) fns.push(nm);
+        }
+        if (dll) out.imports.push({ dll, fns });
+        for (const f of fns) for (const [cat, re] of NOTABLE) if (re.test(f)) { (out.notable[cat] = out.notable[cat] || new Set()).add(f); }
+      }
+    }
+    // datos de versión (Empresa, Descripción, Producto…) dentro de los recursos
+    const [resRva] = dir(2), ro = resRva ? toOff(resRva) : -1, rs = sec.find((x) => ro >= 0 && x.raw <= ro && ro < x.raw + x.rsize);
+    if (rs) {
+      const b = rd(rs.raw, Math.min(rs.rsize, 6 * 1024 * 1024));
+      for (const key of ['CompanyName', 'FileDescription', 'ProductName', 'FileVersion', 'ProductVersion', 'OriginalFilename', 'LegalCopyright']) {
+        const k = b.indexOf(Buffer.from(key + '\0', 'utf16le'));
+        if (k < 6) continue;
+        const start = k - 6, vlen = b.readUInt16LE(start + 2), type = b.readUInt16LE(start + 4);
+        if (type > 1 || vlen < 1 || vlen > 200) continue;
+        const vs = start + (((6 + (key.length + 1) * 2) + 3) & ~3);
+        const v = b.toString('utf16le', vs, vs + vlen * 2).replace(/\0.*$/s, '').trim();
+        if (v) out.version[key] = v.slice(0, 120);
+      }
+    }
+    // nombres que aparecen en el certificado de firma (sin verificar nada)
+    const [secOff, secLen] = dir(4);
+    if (secOff && secLen > 0 && secLen < 2 * 1024 * 1024) {
+      const names = new Set();
+      for (const m of rd(secOff, Math.min(secLen, 65536)).toString('latin1').matchAll(/[\x20-\x7e]{6,80}/g)) {
+        if (/Corporation|Corp\b|LLC|Ltd|Inc\b|GmbH|S\.A\.|DigiCert|Sectigo|GlobalSign|Microsoft|Google|Authority|Timestamp|VeriSign/i.test(m[0])) names.add(m[0].trim());
+        if (names.size >= 6) break;
+      }
+      out.certNames = [...names];
+    }
+  } catch { /* se devuelve lo que se haya podido leer */ }
+  return out;
 }
 
 // Textos legibles que hay dentro de un archivo binario (como el programa «strings»): nombres, direcciones, bibliotecas…
@@ -405,8 +499,8 @@ async function fileCard(file, st, lang) {
   const C = CARD[lang === 'en' ? 'en' : 'es'], num = lang === 'en' ? 'en-US' : 'es-ES';
   const head = Buffer.alloc(16);
   const fd = fs.openSync(file, 'r');
-  let kind = null, pe = null;
-  try { const n = fs.readSync(fd, head, 0, 16, 0); kind = magicOf(head.subarray(0, n)); pe = kind === 'pe' ? peInfo(fd, st.size) : null; }
+  let kind = null, pe = null, deep = null;
+  try { const n = fs.readSync(fd, head, 0, 16, 0); kind = magicOf(head.subarray(0, n)); pe = kind === 'pe' ? peInfo(fd, st.size) : null; deep = pe ? peDeep(fd, st.size, pe.off) : null; }
   finally { fs.closeSync(fd); }
   const sha = await sha256File(file);
   const lines = [C.title, '', `${C.name}: ${path.basename(file)}`, `${C.size}: ${st.size.toLocaleString(num)} bytes (${fmtBytes(st.size)})`, `${C.sha}: ${sha}`,
@@ -415,7 +509,20 @@ async function fileCard(file, st, lang) {
     const d = pe.ts > 631152000 && pe.ts < Date.now() / 1000 + 86400 ? new Date(pe.ts * 1000).toISOString().slice(0, 10) : C.none;
     lines.push(`${C.arch}: ${pe.arch}`, `${C.sub}: ${pe.sub === 2 ? C.gui : pe.sub === 3 ? C.console : C.other}`, `${C.dll}: ${pe.dll ? C.yes : C.no}`,
       `${C.date}: ${d}`, `${C.sig}: ${pe.signed ? C.yes : C.no}`);
+    const vi = Object.entries(deep.version).map(([k, v]) => `- ${C.vk[k]}: ${v}`);
+    if (vi.length) lines.push('', `${C.ver}:`, ...vi);
+    if (deep.certNames.length) lines.push('', `${C.cert}:`, ...deep.certNames.map((x) => '- ' + x));
+    if (deep.sections.length) {
+      lines.push('', `${C.secs}:`, ...deep.sections.slice(0, 14).map((x) => `- ${x.name}: ${fmtBytes(x.size)}${x.entropy === null ? '' : ', ' + x.entropy.toFixed(1)}`));
+      if (deep.sections.some((x) => x.entropy !== null && x.entropy > 7.2)) lines.push(C.packed);
+    }
+    if (deep.imports.length) {
+      lines.push('', `${C.imps}: ${deep.imports.slice(0, 40).map((x) => x.dll).join(', ')}${deep.imports.length > 40 ? ', …' : ''}`);
+      const cats = Object.entries(deep.notable).map(([c, set]) => `- ${C.cats[c]}: ${[...set].slice(0, 8).join(', ')}`);
+      if (cats.length) lines.push('', `${C.notable}:`, ...cats);
+    }
   }
+  if (pe || kind) lines.push('', `${C.vt}:`, `https://www.virustotal.com/gui/file/${sha}`);
   const st2 = stringsSample(file, st.size);
   if (st2.length) lines.push('', `${C.strings}:`, ...st2.map((x) => '- ' + x));
   lines.push('', C.note);
