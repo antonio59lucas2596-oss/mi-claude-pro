@@ -8,7 +8,7 @@ Usa llama.cpp con el modelo Qwen2.5 3B. Tus datos están en `%AppData%\Mi Claude
 ## Qué puede hacer
 - **Chatear sin Internet**, con una IA que corre en tu ordenador.
 - **Español e inglés**: automático según Windows, o elige con los botones Automático / Español / English.
-- **Leer documentos**: PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), libros EPUB, OpenDocument (.odt), ZIP y textos (.txt, .md, .csv, .json, .html…).
+- **Leer documentos**: PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), libros EPUB, OpenDocument (.odt), ZIP, textos, scripts y código (.txt, .md, .csv, .json, .xml, .html, .bat, .ps1, .sh, .py, .java…). Si la extensión es rara pero el contenido es texto, también lo lee.
 - **Dictar por voz** sin Internet (whisper.cpp).
 - **Buscar en Internet** solo cuando tú lo pides y lo apruebas.
 - **Cambiar de modelo de IA** y **actualizarse** con firma digital, siempre con tu permiso.
@@ -16,13 +16,14 @@ Usa llama.cpp con el modelo Qwen2.5 3B. Tus datos están en `%AppData%\Mi Claude
 ## Documentos largos
 Pulsa 📎 y elige un archivo. Arriba del cuadro de mensaje aparece su nombre.
 - **Preguntas:** la app busca en el documento los fragmentos que más se parecen a tu pregunta (por palabras) y solo esos van a la IA, con su página entre corchetes, por ejemplo `[p. 37]`. Si el documento es corto, la IA recibe todo el texto.
+- **Abrir completo:** pulsa «Abrir completo» y la IA recibe **todo** el documento en cada pregunta, no solo fragmentos. Cabe hasta unos 30.000 caracteres si el PC tiene 10 GB de RAM o más (unos 12.000 con menos); responde más despacio. Si el documento no cabe, la app avisa: usa preguntas o «Resumir».
 - **Resumir:** pulsa «Resumir» o escribe «resume el documento». En documentos largos eliges entre **Rápido** (8 partes repartidas por todo el documento) y **Completo** (todas las partes, mucho más lento). Ves el avance y puedes cancelar.
 - **Límites:** documentos hasta 100 MB; ZIP hasta 2 GB (se leen desde el disco, sin cargarlos enteros: de los archivos que contienen lee solo los documentos de hasta 50 MB). No lee PDF escaneados (solo imágenes, sin texto), Word antiguo (.doc, .xls, .ppt) ni imágenes, audio o vídeo.
 - **Todo se lee en tu PC.** El contenido del documento solo llega a la IA local.
 - Un modelo pequeño puede equivocarse: revisa lo importante en el documento original.
 
 ## Programas y otros archivos (.exe, .dll…)
-Nunca se abren ni se ejecutan. La app crea una **ficha técnica**: tamaño, huella SHA-256, tipo detectado y, en programas de Windows, arquitectura y si contienen firma digital (sin verificarla).
+Nunca se abren ni se ejecutan. La app crea una **ficha técnica**: tamaño, huella SHA-256, tipo detectado y, en programas de Windows, arquitectura y si contienen firma digital (sin verificarla), más una muestra de los textos legibles que hay dentro (nombre, empresa, bibliotecas…). La IA no puede leer el código de un programa.
 La ficha **no demuestra que un archivo sea seguro**: compruébalo con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.
 
 ## Internet: siempre con tu permiso
@@ -55,7 +56,7 @@ Código: MIT (ver `LICENSE`). Componentes de terceros y modelos: ver `THIRD_PART
 **Mi Claude PRO** is an open-source chat app for Windows 10/11 that runs an AI **on your own PC** (llama.cpp + Qwen2.5 3B): no sign-up, no ads, no tracking, no telemetry.
 
 - **Languages:** Spanish and English, automatic from Windows or chosen with the buttons.
-- **Documents:** PDF, Word, Excel, PowerPoint, EPUB, ODT, ZIP and text files. Questions use only the most relevant passages (with page numbers); long documents can be summarized quickly (sampled parts) or completely (slow). Scanned PDFs (images only) and old Office formats (.doc, .xls, .ppt) cannot be read.
+- **Documents:** PDF, Word, Excel, PowerPoint, EPUB, ODT, ZIP, text, scripts and code. “Open in full” sends the whole document with every question (up to about 30,000 characters with 10 GB of RAM or more). Questions use only the most relevant passages (with page numbers); long documents can be summarized quickly (sampled parts) or completely (slow). Scanned PDFs (images only) and old Office formats (.doc, .xls, .ppt) cannot be read.
 - **Programs (.exe, .dll…):** never opened or run. The app builds a file card (size, SHA-256, detected type, signature present or not). It does not prove a file is safe: check it with Microsoft Defender or virustotal.com.
 - **Internet only with your approval:** updates (github.com), AI models (huggingface.co, SHA-256 verified) and web search (DuckDuckGo, then Wikipedia if needed). Only the short query you approve is sent, never your chat or documents.
 - **Local voice dictation** with whisper.cpp.
