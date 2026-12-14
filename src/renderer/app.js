@@ -72,10 +72,15 @@ const T = {
     'doc.quick': 'Rápido: {n} partes repartidas (unos {t})', 'doc.full': 'Completo: las {n} partes (unos {t})',
     'doc.sumRunning': 'Resumiendo… parte {i} de {n} (quedan unos {t}). Puedes cancelar.', 'doc.sumReduce': 'Uniendo resúmenes… {i} de {n}', 'doc.sumFinal': 'Escribiendo el resumen final…',
     'doc.sumNote': '(Resumen rápido: se leyeron {u} de {t} partes, repartidas por todo el documento.)', 'doc.sumNoteFull': '(Resumen completo: se leyeron las {t} partes.)',
+    'doc.openFull': 'Abrir completo', 'doc.fullOn': '✓ Completo', 'doc.fullTip': 'La IA recibe todo el documento en cada pregunta (responde más despacio)',
+    'doc.fullYes': 'Modo completo activado: la IA recibirá todo el documento en cada pregunta. La primera respuesta puede tardar.',
+    'doc.fullOff': 'Modo completo desactivado: la IA recibirá solo los fragmentos relevantes.',
+    'doc.fullNo': 'No cabe completo: el documento tiene {chars} caracteres y la IA admite unos {max}. Usa preguntas (la IA busca los fragmentos) o «Resumir».',
+    'e.doc-too-long': 'El documento no cabe completo en la memoria de la IA. Desactiva «Abrir completo» o usa «Resumir».',
     'doc.sumPrompt': 'Resume el documento.', 'doc.cancel': 'Cancelar', 'dur.s': '{n} s', 'dur.m': '{n} min', 'dur.h': '{h} h {m} min', 'dur.lt': 'menos de un minuto',
-    'p.card': 'La persona adjuntó el archivo «{name}», pero no puedes ver su contenido: solo tienes esta ficha técnica. No se ha abierto ni ejecutado. Responde usando solo la ficha. No afirmes que el archivo es seguro ni que está libre de virus; si preguntan, explica que se debe comprobar con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.',
+    'p.card': 'La persona adjuntó el archivo «{name}», pero no puedes ver su contenido ni su código: solo tienes esta ficha técnica y una muestra de textos legibles que hay dentro. No se ha abierto ni ejecutado. Responde usando solo esa información (por ejemplo, qué nombre, empresa o bibliotecas aparecen). No afirmes que el archivo es seguro ni que está libre de virus; si preguntan, explica que se debe comprobar con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.',
     'p.doc': 'La persona adjuntó el documento «{name}». Estos son fragmentos del documento, con su página entre corchetes (pueden estar incompletos). Responde usando solo esta información y cita la página cuando la tengas. Si la respuesta no está en los fragmentos, dilo claramente.',
-    'e.doc-unsupported': 'Ese tipo de archivo no se puede leer.', 'e.doc-too-big': 'El archivo es demasiado grande (documentos: máximo 100 MB; otros archivos: 2 GB).',
+    'e.doc-unsupported': 'Ese tipo de archivo no se puede leer.', 'e.doc-too-big': 'El archivo es demasiado grande (documentos: máximo 100 MB; ZIP y otros archivos: 2 GB).',
     'e.doc-no-text': 'No encontré texto en el archivo. Si es un PDF escaneado (solo imágenes), esta versión no lo puede leer.',
     'e.doc-protected': 'El archivo está protegido con contraseña.', 'e.doc-read-failed': 'No se pudo leer el archivo. Puede estar dañado.',
     'e.doc-engine-missing': 'Falta el lector de documentos en esta instalación.', 'e.doc-not-found': 'El documento ya no está cargado. Adjúntalo otra vez.', 'e.cancelled': 'Cancelado.',
@@ -148,10 +153,15 @@ const T = {
     'doc.quick': 'Quick: {n} parts spread across it (about {t})', 'doc.full': 'Complete: all {n} parts (about {t})',
     'doc.sumRunning': 'Summarizing… part {i} of {n} (about {t} left). You can cancel.', 'doc.sumReduce': 'Merging summaries… {i} of {n}', 'doc.sumFinal': 'Writing the final summary…',
     'doc.sumNote': '(Quick summary: {u} of {t} parts were read, spread across the whole document.)', 'doc.sumNoteFull': '(Complete summary: all {t} parts were read.)',
+    'doc.openFull': 'Open in full', 'doc.fullOn': '✓ Full', 'doc.fullTip': 'The AI receives the whole document with every question (it answers more slowly)',
+    'doc.fullYes': 'Full mode on: the AI will receive the whole document with every question. The first answer may take a while.',
+    'doc.fullOff': 'Full mode off: the AI will receive only the relevant passages.',
+    'doc.fullNo': 'It does not fit in full: the document has {chars} characters and the AI accepts about {max}. Use questions (the AI looks up the passages) or “Summarize”.',
+    'e.doc-too-long': 'The document does not fit whole in the AI’s memory. Turn off “Open in full” or use “Summarize”.',
     'doc.sumPrompt': 'Summarize the document.', 'doc.cancel': 'Cancel', 'dur.s': '{n} s', 'dur.m': '{n} min', 'dur.h': '{h} h {m} min', 'dur.lt': 'less than a minute',
-    'p.card': 'The person attached the file “{name}”, but you cannot see its content: you only have this file card. It was not opened or run. Answer using only the card. Do not claim the file is safe or virus-free; if asked, explain that it must be checked with Microsoft Defender or by looking up the SHA-256 fingerprint on virustotal.com.',
+    'p.card': 'The person attached the file “{name}”, but you cannot see its content or code: you only have this file card and a sample of readable text found inside it. It was not opened or run. Answer using only that information (for example, which names, company or libraries appear). Do not claim the file is safe or virus-free; if asked, explain that it must be checked with Microsoft Defender or by looking up the SHA-256 fingerprint on virustotal.com.',
     'p.doc': 'The person attached the document “{name}”. These are passages from the document, with their page in brackets (they may be incomplete). Answer using only this information and cite the page when you have it. If the answer is not in the passages, say so clearly.',
-    'e.doc-unsupported': 'That file type cannot be read.', 'e.doc-too-big': 'The file is too large (documents: 100 MB at most; other files: 2 GB).',
+    'e.doc-unsupported': 'That file type cannot be read.', 'e.doc-too-big': 'The file is too large (documents: 100 MB at most; ZIP and other files: 2 GB).',
     'e.doc-no-text': 'I found no text in the file. If it is a scanned PDF (images only), this version cannot read it.',
     'e.doc-protected': 'The file is password-protected.', 'e.doc-read-failed': 'The file could not be read. It may be damaged.',
     'e.doc-engine-missing': 'The document reader is missing from this installation.', 'e.doc-not-found': 'The document is no longer loaded. Attach it again.', 'e.cancelled': 'Canceled.',
@@ -297,8 +307,22 @@ function renderDocBar() {
   d.hidden = false;
   d.appendChild(mk('span', 'chip', t(activeDoc.kind === 'card' ? 'doc.chipCard' : 'doc.chip', { name: activeDoc.name, size: fmtSize(activeDoc) })));
   if (docBusy) { d.appendChild(mk('button', 'btn', t('doc.cancel'), () => api.docStop())); return; }
-  if (activeDoc.parts > 1) d.appendChild(mk('button', 'btn', t('doc.sum'), () => { if (busy) return; $('input').value = t('doc.sumPrompt'); send(); }));
+  if (activeDoc.kind !== 'card') {
+    const fb = mk('button', activeDoc.full ? 'btn' : 'ghost', t(activeDoc.full ? 'doc.fullOn' : 'doc.openFull'), toggleFull);
+    fb.title = t('doc.fullTip');
+    d.appendChild(fb);
+    d.appendChild(mk('button', 'btn', t('doc.sum'), () => { if (busy) return; $('input').value = t('doc.sumPrompt'); send(); }));
+  }
   d.appendChild(mk('button', 'ghost', t('doc.remove'), () => { if (busy) return; api.docRemove(activeDoc.id); activeDoc = null; renderDocBar(); }));
+}
+
+function toggleFull() {
+  if (busy || !activeDoc) return;
+  const nf = (n) => n.toLocaleString(L === 'es' ? 'es-ES' : 'en-US');
+  if (!activeDoc.full && activeDoc.chars > activeDoc.fullMax) { bubble('assistant', t('doc.fullNo', { chars: nf(activeDoc.chars), max: nf(activeDoc.fullMax) })); return; }
+  activeDoc.full = !activeDoc.full;
+  bubble('assistant', t(activeDoc.full ? 'doc.fullYes' : 'doc.fullOff'));
+  renderDocBar();
 }
 
 async function openDoc() {
@@ -313,7 +337,7 @@ async function openDoc() {
     if (activeDoc) api.docRemove(activeDoc.id);
     activeDoc = r.doc;
     bubble('assistant', t(r.doc.kind === 'card' ? 'doc.loadedCard' : 'doc.loaded', { name: r.doc.name }));
-  } else if (!r.canceled) bubble('assistant', '⚠ ' + err(r.error));
+  } else if (!r.canceled) bubble('assistant', '⚠ ' + err(r.error) + (r.detail ? ' (' + r.detail + ')' : ''));
   renderDocBar();
 }
 
@@ -399,10 +423,10 @@ async function send() {
   if (cur.messages.length === 1) cur.title = text.slice(0, 40);
   bubble('user', text); renderList();
   if (!(await ensureAI())) return fin();
-  if (activeDoc && activeDoc.parts > 1 && isSummary(text)) { await summarizeDoc(); return fin(); }
+  if (activeDoc && activeDoc.parts > 1 && !activeDoc.full && isSummary(text)) { await summarizeDoc(); return fin(); }
   let docText = '';
   if (activeDoc) {
-    const c = await api.docContext(activeDoc.id, text);
+    const c = await api.docContext(activeDoc.id, text, !!activeDoc.full);
     if (c.ok) { docText = t(activeDoc.kind === 'card' ? 'p.card' : 'p.doc', { name: activeDoc.name }) + '\n\n' + c.text; if (c.noMatch) bubble('assistant', t('doc.noMatch')); }
     else { if (c.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(c.error)); return fin(); }
   }
