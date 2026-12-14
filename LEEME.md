@@ -17,7 +17,7 @@ Usa llama.cpp con el modelo Qwen2.5 3B. Tus datos están en `%AppData%\Mi Claude
 Pulsa 📎 y elige un archivo. Arriba del cuadro de mensaje aparece su nombre.
 - **Preguntas:** la app busca en el documento los fragmentos que más se parecen a tu pregunta (por palabras) y solo esos van a la IA, con su página entre corchetes, por ejemplo `[p. 37]`. Si el documento es corto, la IA recibe todo el texto.
 - **Resumir:** pulsa «Resumir» o escribe «resume el documento». En documentos largos eliges entre **Rápido** (8 partes repartidas por todo el documento) y **Completo** (todas las partes, mucho más lento). Ves el avance y puedes cancelar.
-- **Límites:** documentos hasta 100 MB. No lee PDF escaneados (solo imágenes, sin texto), Word antiguo (.doc, .xls, .ppt) ni imágenes, audio o vídeo.
+- **Límites:** documentos hasta 100 MB; ZIP hasta 2 GB (se leen desde el disco, sin cargarlos enteros: de los archivos que contienen lee solo los documentos de hasta 50 MB). No lee PDF escaneados (solo imágenes, sin texto), Word antiguo (.doc, .xls, .ppt) ni imágenes, audio o vídeo.
 - **Todo se lee en tu PC.** El contenido del documento solo llega a la IA local.
 - Un modelo pequeño puede equivocarse: revisa lo importante en el documento original.
 

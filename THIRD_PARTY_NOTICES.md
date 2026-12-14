@@ -11,6 +11,7 @@ Mi Claude PRO uses these components. Each one has its own license.
 | pdf.js (`pdfjs-dist`) | Leer PDF / Read PDF files | Apache-2.0 |
 | mammoth | Leer Word (.docx) / Read Word files | BSD-2-Clause |
 | JSZip | Leer ZIP, EPUB, Excel, PowerPoint / Read ZIP-based files | MIT (doble licencia MIT o GPL-3.0; se usa bajo MIT / dual MIT or GPL-3.0, used under MIT) |
+| yauzl | Leer ZIP grandes desde el disco / Read large ZIP files from disk | MIT |
 | electron-builder | Crear el instalador (solo al compilar) / Build the installer (build time only) | MIT |
 
 ## Modelos de IA / AI models
