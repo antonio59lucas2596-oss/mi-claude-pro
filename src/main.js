@@ -131,7 +131,7 @@ function start() {
   handle('doc:open', async (_e, lang) => {
     const r = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Documents / Documentos', extensions: docs.EXT.map((x) => x.slice(1)) }, { name: 'All files / Todos los archivos', extensions: ['*'] }]
+      filters: [{ name: 'All files / Todos los archivos', extensions: ['*'] }, { name: 'Documents / Documentos', extensions: docs.EXT.map((x) => x.slice(1)) }]   // el primero es el que se ve al abrir: así aparecen también los .exe
     });
     if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
     try { return { ok: true, doc: { ...(await docs.open(r.filePaths[0], (p) => send('doc:progress', p), lang === 'en' ? 'en' : 'es')), fullMax: llama.docBudget() } }; }
