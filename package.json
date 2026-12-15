@@ -1,7 +1,7 @@
 {
   "name": "mi-claude-pro",
   "productName": "Mi Claude PRO",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Chat con IA de código abierto para Windows 10/11, sin registro, sin anuncios, sin rastreo",
   "author": "Antonio",
   "main": "src/main.js",
