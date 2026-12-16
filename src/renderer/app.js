@@ -84,6 +84,7 @@ const T = {
     'e.doc-no-text': 'No encontré texto en el archivo. Si es un PDF escaneado (solo imágenes), esta versión no lo puede leer.',
     'e.doc-protected': 'El archivo está protegido con contraseña.', 'e.doc-read-failed': 'No se pudo leer el archivo. Puede estar dañado.',
     'e.doc-engine-missing': 'Falta el lector de documentos en esta instalación.', 'e.doc-not-found': 'El documento ya no está cargado. Adjúntalo otra vez.', 'e.cancelled': 'Cancelado.',
+    'e.save-failed': 'No se pudo guardar la conversación en el disco. Puedes seguir usando la app, pero no se recordará al cerrarla.', 'e.unexpected': 'Ocurrió un error inesperado. Inténtalo de nuevo.',
     'e.forbidden': 'Acción no permitida.', 'e.unknown': 'Ocurrió un error ({code}).'
   },
   en: {
@@ -165,6 +166,7 @@ const T = {
     'e.doc-no-text': 'I found no text in the file. If it is a scanned PDF (images only), this version cannot read it.',
     'e.doc-protected': 'The file is password-protected.', 'e.doc-read-failed': 'The file could not be read. It may be damaged.',
     'e.doc-engine-missing': 'The document reader is missing from this installation.', 'e.doc-not-found': 'The document is no longer loaded. Attach it again.', 'e.cancelled': 'Canceled.',
+    'e.save-failed': 'The conversation could not be saved to disk. You can keep using the app, but it will not be remembered after closing it.', 'e.unexpected': 'An unexpected error occurred. Please try again.',
     'e.forbidden': 'Action not allowed.', 'e.unknown': 'An error occurred ({code}).'
   }
 };
@@ -232,11 +234,16 @@ function addCopy(div) {
 }
 function deleteChat(c) {
   if (!confirm(t('deleteChat'))) return;
-  chats = chats.filter((x) => x !== c); cur = chats[0] || null; save(); renderList(); renderMsgs();
+  chats = chats.filter((x) => x !== c); cur = chats[0] || null; saveSafe(); renderList(); renderMsgs();
 }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const save = () => api.saveChats(chats);
+let saveWarned = false;
+// Guardar puede fallar (disco lleno, archivo bloqueado…): se avisa una vez y la app sigue funcionando
+async function saveSafe() {
+  try { await save(); } catch { if (!saveWarned) { saveWarned = true; bubble('assistant', '⚠ ' + t('e.save-failed')); } }
+}
 
 function applySettings() {
   document.body.classList.toggle('light', settings.theme === 'light');
@@ -375,7 +382,7 @@ async function summarizeDoc() {
   const out = r.text + '\n\n' + note;
   setText(b, out); addCopy(b);
   cur.messages.push({ role: 'assistant', content: out });
-  await save();
+  await saveSafe();
   return true;
 }
 
@@ -416,19 +423,24 @@ async function send() {
   const text = $('input').value.trim();
   if (!text || busy) return;
   busy = true; $('send').disabled = true;
-  const fin = () => { busy = false; $('send').disabled = false; };
+  try { await sendBody(text); }
+  catch { bubble('assistant', '⚠ ' + t('e.unexpected')); }
+  finally { generating = false; $('send').textContent = t('send'); busy = false; $('send').disabled = false; }
+}
+
+async function sendBody(text) {
   if (!cur) newChat();
   $('input').value = '';
   cur.messages.push({ role: 'user', content: text });
   if (cur.messages.length === 1) cur.title = text.slice(0, 40);
   bubble('user', text); renderList();
-  if (!(await ensureAI())) return fin();
-  if (activeDoc && activeDoc.parts > 1 && !activeDoc.full && isSummary(text)) { await summarizeDoc(); return fin(); }
+  if (!(await ensureAI())) return;
+  if (activeDoc && activeDoc.parts > 1 && !activeDoc.full && isSummary(text)) { await summarizeDoc(); return; }
   let docText = '';
   if (activeDoc) {
     const c = await api.docContext(activeDoc.id, text, !!activeDoc.full);
     if (c.ok) { docText = t(activeDoc.kind === 'card' ? 'p.card' : 'p.doc', { name: activeDoc.name }) + '\n\n' + c.text; if (c.noMatch) bubble('assistant', t('doc.noMatch')); }
-    else { if (c.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(c.error)); return fin(); }
+    else { if (c.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(c.error)); return; }
   }
   let web = { ctx: '', sources: '' };
   if (webMode) web = await webStep(text);
@@ -443,9 +455,8 @@ async function send() {
   setText(out, acc || t('noReply'));
   if (acc) addCopy(out);
   cur.messages.push({ role: 'assistant', content: acc });
-  await save();
+  await saveSafe();
   if (speakOn && acc) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(acc); u.lang = L === 'es' ? 'es-ES' : 'en-US'; speechSynthesis.speak(u); }
-  fin();
 }
 
 // ---------- Actualizaciones de la app: preguntar, revisar con la IA, instalar a mano ----------
