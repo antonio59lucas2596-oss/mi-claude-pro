@@ -28,4 +28,5 @@ Models are **not** part of the code and are downloaded separately. Each has its 
 ## Servicios en línea (solo con tu permiso) / Online services (only with your permission)
 
 GitHub (actualizaciones / updates), Hugging Face (modelos / models), DuckDuckGo y Wikipedia (búsqueda web / web search).
+Solo si tú las configuras / Only if you set them up: Anthropic (Claude), Google (Gemini), OpenAI (ChatGPT), xAI (Grok), Ollama, y cualquier servidor compatible con OpenAI / and any OpenAI-compatible server.
 Aplican sus propias condiciones de uso / Their own terms of use apply.

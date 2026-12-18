@@ -26,10 +26,27 @@ Pulsa 📎 y elige un archivo. Arriba del cuadro de mensaje aparece su nombre.
 Nunca se abren ni se ejecutan. La app crea una **ficha técnica**: tamaño, huella SHA-256, tipo detectado y, en programas de Windows, arquitectura y si contienen firma digital (sin verificarla), más los datos de versión (empresa, producto), las secciones, las bibliotecas y funciones de Windows que importa, los nombres de la firma digital y una muestra de textos legibles. Con eso la IA puede explicar qué parece ser el programa, pero **no puede leer su código**. Incluye un enlace para buscar la huella en VirusTotal (solo busca la huella; el archivo no se sube).
 La ficha **no demuestra que un archivo sea seguro**: compruébalo con Microsoft Defender o buscando la huella SHA-256 en virustotal.com.
 
+## Otras IA (opcional)
+Además de la IA de tu PC puedes conectar otras. Pulsa **⚙** (Conexiones de IA), rellena la clave y el modelo, usa **Probar conexión** y **Guardar**. Luego elige la IA en el selector de la barra lateral.
+
+| Conexión | Tipo | Qué necesitas |
+|---|---|---|
+| **Claude** (Anthropic), **Gemini** (Google), **ChatGPT** (OpenAI), **Grok** (xAI) | Servicio en Internet | Tu propia **clave de API**. Una suscripción de chat (por ejemplo ChatGPT Plus) no es una clave de API, y el uso de la API puede tener coste. |
+| **Ollama** | Local, gratis | Tener Ollama abierto en tu PC (o en tu red). |
+| **Otra compatible con OpenAI** | Local o Internet | La dirección y el modelo: sirve para LM Studio, DeepSeek, Groq, OpenRouter… |
+
+- **Privacidad:** con un servicio de Internet, tus mensajes y los fragmentos de documentos que adjuntes se envían a sus servidores. La app **te lo avisa y te pide permiso** una vez por sesión y servicio, y cada respuesta indica quién la dio («Respondió …»).
+- **Claves:** se guardan **cifradas** en tu PC (con la protección de tu cuenta de Windows) y la pantalla nunca las recibe de vuelta. Si el sistema no puede cifrar, la clave solo vive en memoria hasta cerrar la app. Con «Quitar clave» se borra.
+- **Documentos:** con una IA de Internet, «Abrir completo» admite documentos de hasta unos 100.000 caracteres (con la IA local, unos 30.000), y los resúmenes son mucho más rápidos.
+- Los nombres de los modelos cambian con el tiempo: usa «Cargar modelos» para ver los que ofrece tu servicio.
+- Copilot no tiene API pública, así que no se puede conectar.
+- Aún no existe el modo «Coordinador» (varias IA a la vez): está previsto para una versión futura.
+
 ## Internet: siempre con tu permiso
 Nada sale a Internet sin que lo apruebes en pantalla:
 - **Actualizar la app:** al abrir pregunta si quieres buscar actualizaciones (se conecta a github.com). Puedes pedir que la IA revise las notas; instalar es siempre decisión tuya.
 - **Búsqueda web (🌐):** la IA propone una consulta corta, tú la ves, la corriges si quieres y pulsas «Buscar». Solo se envía esa consulta a DuckDuckGo y, si este no responde, a Wikipedia. No se envía tu conversación ni tus documentos. Los enlaces de las respuestas piden confirmación antes de abrirse en tu navegador.
+- **Otras IA (⚙):** solo si tú las configuras, y con aviso antes de usar un servicio de Internet.
 - **Modelos de IA:** busca modelos y versiones nuevas; tú pulsas Descargar y Usar. Cada descarga se verifica con SHA-256 y se borra si no coincide.
 - La app **no envía telemetría** ni datos de uso.
 
@@ -60,5 +77,6 @@ Código: MIT (ver `LICENSE`). Componentes de terceros y modelos: ver `THIRD_PART
 - **Programs (.exe, .dll…):** never opened or run. The app builds a file card (size, SHA-256, detected type, signature present or not). It does not prove a file is safe: check it with Microsoft Defender or virustotal.com.
 - **Internet only with your approval:** updates (github.com), AI models (huggingface.co, SHA-256 verified) and web search (DuckDuckGo, then Wikipedia if needed). Only the short query you approve is sent, never your chat or documents.
 - **Local voice dictation** with whisper.cpp.
+- **Other AIs (optional, ⚙):** Claude, Gemini, ChatGPT, Grok (with your own API key, stored encrypted), plus Ollama (local) and any OpenAI-compatible server (LM Studio, DeepSeek, Groq…). Internet services need your permission first, and every answer says who gave it.
 - **Building the installer:** see the Spanish section above. The signing private key and `src/update-pubkey.pem` must be a matching pair.
 - **License:** MIT. The default model (Qwen2.5 3B) uses the Qwen Research License, which is not Apache-2.0. See `THIRD_PARTY_NOTICES.md`.
