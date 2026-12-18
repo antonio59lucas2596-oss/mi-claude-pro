@@ -2,6 +2,8 @@ const $ = (id) => document.getElementById(id);
 let chats = [], cur = null, busy = false, speakOn = false, settings = { theme: 'dark', fontSize: 16 };
 let L = 'es', autoLang = 'es';
 let activeDoc = null, docBusy = false;
+let provider = 'local', provList = [];
+const consented = new Set();            // servicios de la nube que ya aceptaste en esta sesión
 
 // ---------- Idiomas: español e inglés. Automático según Windows, o el que elija la persona ----------
 const T = {
@@ -84,6 +86,22 @@ const T = {
     'e.doc-no-text': 'No encontré texto en el archivo. Si es un PDF escaneado (solo imágenes), esta versión no lo puede leer.',
     'e.doc-protected': 'El archivo está protegido con contraseña.', 'e.doc-read-failed': 'No se pudo leer el archivo. Puede estar dañado.',
     'e.doc-engine-missing': 'Falta el lector de documentos en esta instalación.', 'e.doc-not-found': 'El documento ya no está cargado. Adjúntalo otra vez.', 'e.cancelled': 'Cancelado.',
+    'prov.label': 'IA', 'prov.local': 'Local (en este PC)', 'prov.cfg': 'Conexiones de IA', 'prov.customName': 'Otra compatible con OpenAI', 'prov.ollamaName': 'Ollama (local, gratis)',
+    'prov.consent': 'Vas a usar {name}, un servicio en Internet. Se enviarán a sus servidores tus mensajes y los fragmentos de documentos que adjuntes. Úsalo solo con información que quieras compartir con ellos. ¿Continuar?',
+    'prov.key': 'Clave de API (se guarda cifrada en tu PC)', 'prov.keySaved': 'Clave guardada ✓ (escribe otra para cambiarla)', 'prov.model': 'Modelo (escribe o carga la lista)', 'prov.base': 'Dirección del servidor',
+    'prov.load': 'Cargar modelos', 'prov.test': 'Probar conexión', 'prov.save': 'Guardar', 'prov.clear': 'Quitar clave', 'prov.ready': '✓ Lista', 'prov.notReady': 'Sin configurar',
+    'prov.saved': 'Guardado.', 'prov.sessionOnly': 'Guardada solo hasta cerrar la app: este sistema no puede cifrarla.', 'prov.testing': 'Probando…', 'prov.testOk': '✓ Funciona ({ms} ms, {n} modelos)', 'prov.testOk0': '✓ Funciona ({ms} ms)',
+    'prov.models': '{n} modelos cargados: elige uno.', 'prov.cleared': 'Clave borrada.',
+    'prov.via': 'Respondió {name}',
+    'prov.warnCloud': 'Servicio en Internet: usa tu propia clave de API y puede tener coste. Tus mensajes y documentos se envían a sus servidores.',
+    'prov.warnLocal': 'Funciona en este PC o en tu red: no sale a Internet. Abre Ollama antes de usarlo.',
+    'prov.warnCustom': 'Para LM Studio (http://127.0.0.1:1234/v1), DeepSeek (https://api.deepseek.com/v1), Groq, OpenRouter… Si la dirección es de Internet, tus mensajes se envían a ese servicio.',
+    'doc.cloud': '☁ se envía a {name}',
+    'e.provider-unknown': 'Esa conexión no existe.', 'e.provider-not-ready': 'Falta elegir el modelo de esta conexión.', 'e.provider-no-key': 'Falta la clave de API de esta conexión.',
+    'e.provider-bad-url': 'La dirección no es válida: usa https://, o http:// solo en este PC o en tu red.', 'e.provider-bad-model': 'El nombre del modelo no es válido.',
+    'e.provider-auth': 'El servicio rechazó la clave. Revisa que esté bien copiada y activa.', 'e.provider-not-found': 'El servicio no encontró el modelo o la dirección. Revisa el nombre del modelo.',
+    'e.provider-rate': 'El servicio dice que hay demasiadas peticiones o no queda saldo. Espera un poco o revisa tu cuenta.', 'e.provider-unreachable': 'No se pudo conectar con el servicio. Revisa Internet, o que Ollama esté abierto.',
+    'e.provider-timeout': 'El servicio tardó demasiado en responder.', 'e.provider-error': 'El servicio devolvió un error.',
     'e.save-failed': 'No se pudo guardar la conversación en el disco. Puedes seguir usando la app, pero no se recordará al cerrarla.', 'e.unexpected': 'Ocurrió un error inesperado. Inténtalo de nuevo.',
     'e.forbidden': 'Acción no permitida.', 'e.unknown': 'Ocurrió un error ({code}).'
   },
@@ -166,6 +184,22 @@ const T = {
     'e.doc-no-text': 'I found no text in the file. If it is a scanned PDF (images only), this version cannot read it.',
     'e.doc-protected': 'The file is password-protected.', 'e.doc-read-failed': 'The file could not be read. It may be damaged.',
     'e.doc-engine-missing': 'The document reader is missing from this installation.', 'e.doc-not-found': 'The document is no longer loaded. Attach it again.', 'e.cancelled': 'Canceled.',
+    'prov.label': 'AI', 'prov.local': 'Local (on this PC)', 'prov.cfg': 'AI connections', 'prov.customName': 'Other OpenAI-compatible', 'prov.ollamaName': 'Ollama (local, free)',
+    'prov.consent': 'You are about to use {name}, an Internet service. Your messages and the passages of documents you attach will be sent to its servers. Use it only with information you are happy to share with them. Continue?',
+    'prov.key': 'API key (saved encrypted on your PC)', 'prov.keySaved': 'Key saved ✓ (type another to change it)', 'prov.model': 'Model (type it or load the list)', 'prov.base': 'Server address',
+    'prov.load': 'Load models', 'prov.test': 'Test connection', 'prov.save': 'Save', 'prov.clear': 'Remove key', 'prov.ready': '✓ Ready', 'prov.notReady': 'Not set up',
+    'prov.saved': 'Saved.', 'prov.sessionOnly': 'Saved only until you close the app: this system cannot encrypt it.', 'prov.testing': 'Testing…', 'prov.testOk': '✓ Works ({ms} ms, {n} models)', 'prov.testOk0': '✓ Works ({ms} ms)',
+    'prov.models': '{n} models loaded: pick one.', 'prov.cleared': 'Key deleted.',
+    'prov.via': 'Answered by {name}',
+    'prov.warnCloud': 'Internet service: it uses your own API key and may cost money. Your messages and documents are sent to its servers.',
+    'prov.warnLocal': 'Runs on this PC or your network: nothing goes to the Internet. Open Ollama before using it.',
+    'prov.warnCustom': 'For LM Studio (http://127.0.0.1:1234/v1), DeepSeek (https://api.deepseek.com/v1), Groq, OpenRouter… If the address is on the Internet, your messages are sent to that service.',
+    'doc.cloud': '☁ sent to {name}',
+    'e.provider-unknown': 'That connection does not exist.', 'e.provider-not-ready': 'This connection still needs a model.', 'e.provider-no-key': 'This connection still needs its API key.',
+    'e.provider-bad-url': 'The address is not valid: use https://, or http:// only on this PC or your network.', 'e.provider-bad-model': 'The model name is not valid.',
+    'e.provider-auth': 'The service rejected the key. Check that it is copied correctly and active.', 'e.provider-not-found': 'The service could not find the model or the address. Check the model name.',
+    'e.provider-rate': 'The service says there are too many requests or no credit left. Wait a bit or check your account.', 'e.provider-unreachable': 'Could not connect to the service. Check the Internet, or that Ollama is open.',
+    'e.provider-timeout': 'The service took too long to answer.', 'e.provider-error': 'The service returned an error.',
     'e.save-failed': 'The conversation could not be saved to disk. You can keep using the app, but it will not be remembered after closing it.', 'e.unexpected': 'An unexpected error occurred. Please try again.',
     'e.forbidden': 'Action not allowed.', 'e.unknown': 'An error occurred ({code}).'
   }
@@ -195,6 +229,7 @@ function applyLang() {
   for (const v of ['auto', 'es', 'en']) $('lang-' + v).classList.toggle('on', v === chosen);
   $('web').textContent = webMode ? '🌐 ' + t('yes') : '🌐';
   if (generating) $('send').textContent = t('stop');
+  renderProvSelect();
   renderList();
   renderDocBar();
 }
@@ -208,6 +243,35 @@ async function setLang(v) {
 }
 
 let generating = false;
+const provView = (id) => provList.find((p) => p.id === id);
+const provName = (id) => (id === 'local' ? t('prov.local') : id === 'custom' ? t('prov.customName') : id === 'ollama' ? t('prov.ollamaName') : (provView(id) ? provView(id).name : id));
+const isCloud = (id) => id !== 'local' && !!(provView(id) && provView(id).cloud);
+const detailOf = (r) => (r && r.detail ? ' (' + r.detail + ')' : '');
+
+async function refreshProviders() {
+  try { provList = await api.providersList(); } catch { provList = []; }
+  if (provider !== 'local' && !(provView(provider) && provView(provider).ready)) provider = 'local';
+  renderProvSelect();
+}
+function renderProvSelect() {
+  const sel = $('prov'); sel.textContent = '';
+  const add = (v, txt) => { const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.appendChild(o); };
+  add('local', t('prov.local'));
+  for (const p of provList) if (p.ready) add(p.id, provName(p.id) + (p.model ? ' · ' + p.model : ''));
+  sel.value = provider;
+}
+// Avisa de que se envían datos a un servicio de Internet; solo una vez por sesión y servicio
+function allowCloud(id) {
+  if (!isCloud(id) || consented.has(id)) return true;
+  if (!confirm(t('prov.consent', { name: provName(id) }))) return false;
+  consented.add(id); return true;
+}
+async function pickProvider(id) {
+  if (id !== 'local' && !allowCloud(id)) { $('prov').value = provider; return; }
+  provider = id; $('prov').value = id;
+  try { settings = await api.setSettings({ ...settings, provider: id }); } catch { /* se queda en memoria */ }
+  renderDocBar();
+}
 const URL_RE = /https?:\/\/[^\s<>"'«»“”)\]]+/g;
 // Pone el texto en la burbuja y convierte los enlaces en pulsables (siempre piden permiso antes de abrirse)
 function setText(div, text) {
@@ -224,8 +288,9 @@ function setText(div, text) {
   }
   if (last < text.length) div.appendChild(document.createTextNode(text.slice(last)));
 }
-function addCopy(div) {
+function addCopy(div, via) {
   const bar = document.createElement('div'); bar.className = 'tools';
+  if (via) { const v = document.createElement('span'); v.className = 'via'; v.textContent = via; bar.appendChild(v); }
   const b = document.createElement('button'); b.className = 'copy'; b.dataset.i18n = 'copy'; b.textContent = t('copy');
   b.onclick = async () => {
     try { await api.copyText(div.textContent); b.textContent = t('copied'); setTimeout(() => { b.textContent = t('copy'); }, 1500); } catch { /* nada */ }
@@ -276,7 +341,7 @@ function renderMsgs() {
   if (!cur) return;
   for (const m of cur.messages) {
     const d = bubble(m.role, m.content);
-    if (m.role === 'assistant') { setText(d, m.content); addCopy(d); }
+    if (m.role === 'assistant') { setText(d, m.content); addCopy(d, m.via); }
   }
 }
 
@@ -313,6 +378,7 @@ function renderDocBar() {
   if (!activeDoc) { d.hidden = true; return; }
   d.hidden = false;
   d.appendChild(mk('span', 'chip', t(activeDoc.kind === 'card' ? 'doc.chipCard' : 'doc.chip', { name: activeDoc.name, size: fmtSize(activeDoc) })));
+  if (isCloud(provider)) d.appendChild(mk('span', 'chip', t('doc.cloud', { name: provName(provider) })));
   if (docBusy) { d.appendChild(mk('button', 'btn', t('doc.cancel'), () => api.docStop())); return; }
   if (activeDoc.kind !== 'card') {
     const fb = mk('button', activeDoc.full ? 'btn' : 'ghost', t(activeDoc.full ? 'doc.fullOn' : 'doc.openFull'), toggleFull);
@@ -323,10 +389,14 @@ function renderDocBar() {
   d.appendChild(mk('button', 'ghost', t('doc.remove'), () => { if (busy) return; api.docRemove(activeDoc.id); activeDoc = null; renderDocBar(); }));
 }
 
-function toggleFull() {
+async function toggleFull() {
   if (busy || !activeDoc) return;
   const nf = (n) => n.toLocaleString(L === 'es' ? 'es-ES' : 'en-US');
-  if (!activeDoc.full && activeDoc.chars > activeDoc.fullMax) { bubble('assistant', t('doc.fullNo', { chars: nf(activeDoc.chars), max: nf(activeDoc.fullMax) })); return; }
+  if (!activeDoc.full) {
+    let max = activeDoc.fullMax;
+    try { max = (await api.limits(provider)).fullMax; } catch { /* se usa el límite al abrir */ }
+    if (activeDoc.chars > max) { bubble('assistant', t('doc.fullNo', { chars: nf(activeDoc.chars), max: nf(max) })); return; }
+  }
   activeDoc.full = !activeDoc.full;
   bubble('assistant', t(activeDoc.full ? 'doc.fullYes' : 'doc.fullOff'));
   renderDocBar();
@@ -361,7 +431,8 @@ function choose(title, lines, buttons) {
 async function summarizeDoc() {
   const pl = await api.docPlan(activeDoc.id);
   if (!pl.ok) { if (pl.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(pl.error)); return true; }
-  const tq = fmtDur(pl.quickParts * pl.secPerPart), tf = fmtDur(pl.parts * pl.secPerPart);
+  const secPer = provider === 'local' ? pl.secPerPart : 8;
+  const tq = fmtDur(pl.quickParts * secPer), tf = fmtDur(pl.parts * secPer);
   const buttons = [{ id: 'quick', cls: 'btn', label: t('doc.quick', { n: pl.quickParts, t: tq }) }];
   if (pl.parts > pl.quickParts) buttons.push({ id: 'full', cls: 'ghost', label: t('doc.full', { n: pl.parts, t: tf }) });
   buttons.push({ id: 'no', cls: 'ghost', label: t('doc.cancel') });
@@ -374,16 +445,65 @@ async function summarizeDoc() {
     b.textContent = p.phase === 'map' ? t('doc.sumRunning', { i: p.i, n: p.n, t: fmtDur(p.etaSec) }) : p.phase === 'reduce' ? t('doc.sumReduce', { i: p.i, n: p.n }) : t('doc.sumFinal');
   });
   let r;
-  try { r = await api.docSummarize(activeDoc.id, mode, L); } catch { r = { ok: false, error: 'engine-error' }; }
+  try { r = await api.docSummarize(activeDoc.id, mode, L, provider); } catch { r = { ok: false, error: 'engine-error' }; }
   if (typeof off === 'function') off();
   docBusy = false; renderDocBar();
-  if (!r.ok) { b.textContent = '⚠ ' + err(r.error); return true; }
+  if (!r.ok) { b.textContent = '⚠ ' + err(r.error) + detailOf(r); return true; }
   const note = r.mode === 'full' ? t('doc.sumNoteFull', { t: r.totalParts }) : t('doc.sumNote', { u: r.usedParts, t: r.totalParts });
   const out = r.text + '\n\n' + note;
   setText(b, out); addCopy(b);
   cur.messages.push({ role: 'assistant', content: out });
   await saveSafe();
   return true;
+}
+
+// ---------- Conexiones con otras IA ----------
+function provCard(p) {
+  const row = mk('div', 'row');
+  const head = mk('strong', '', provName(p.id) + '   ' + (p.ready ? t('prov.ready') : t('prov.notReady')));
+  const warn = mk('p', '', p.local ? t('prov.warnLocal') : p.custom ? t('prov.warnCustom') : t('prov.warnCloud'));
+  const f = (ph, val, type) => { const i = mk('input', 'f'); i.type = type || 'text'; i.placeholder = ph; if (val) i.value = val; i.autocomplete = 'off'; i.spellcheck = false; return i; };
+  const key = p.needsKey || p.custom || p.local ? f(p.hasKey ? t('prov.keySaved') : t('prov.key'), '', 'password') : null;
+  const base = p.local || p.custom ? f(t('prov.base'), p.base) : null;
+  const model = f(p.hint ? t('prov.model') + ' · ' + p.hint : t('prov.model'), p.model);
+  const dl = document.createElement('datalist'); dl.id = 'dl-' + p.id; model.setAttribute('list', dl.id);
+  const status = mk('div', 'rev');
+  const show = (r) => { status.textContent = r.ok === false ? '⚠ ' + err(r.error) + detailOf(r) : (r.text || ''); };
+  const collect = () => { const d = { model: model.value }; if (base) d.base = base.value; if (key && key.value) d.key = key.value; return d; };
+  let clr = null;
+  const apply = (v) => { Object.assign(p, v); head.textContent = provName(p.id) + '   ' + (p.ready ? t('prov.ready') : t('prov.notReady')); if (key) { key.value = ''; key.placeholder = p.hasKey ? t('prov.keySaved') : t('prov.key'); } if (clr) clr.hidden = !p.hasKey; };
+  const persist = async () => { const r = await api.providersSave(p.id, collect()); if (r.ok) { apply(r.provider); await refreshProviders(); } return r; };
+  const acts = mk('div', 'acts');
+  acts.appendChild(mk('button', 'ghost', t('prov.load'), async () => {
+    status.textContent = t('prov.testing'); const s = await persist(); if (!s.ok) return show(s);
+    const r = await api.providersModels(p.id); if (!r.ok) return show(r);
+    dl.textContent = ''; for (const m of r.models) { const o = document.createElement('option'); o.value = m; dl.appendChild(o); }
+    show({ text: t('prov.models', { n: r.models.length }) });
+  }));
+  acts.appendChild(mk('button', 'ghost', t('prov.test'), async () => {
+    status.textContent = t('prov.testing'); const s = await persist(); if (!s.ok) return show(s);
+    const r = await api.providersTest(p.id); if (r.ok === false) return show(r);
+    show({ text: r.models === null || r.models === undefined ? t('prov.testOk0', { ms: r.ms }) : t('prov.testOk', { ms: r.ms, n: r.models }) });
+  }));
+  acts.appendChild(mk('button', 'btn', t('prov.save'), async () => { const s = await persist(); show(s.ok ? { text: s.provider.sessionOnly ? t('prov.sessionOnly') : t('prov.saved') } : s); }));
+  clr = mk('button', 'ghost', t('prov.clear'), async () => {
+    const r = await api.providersSave(p.id, { key: '' }); if (r.ok) { apply(r.provider); await refreshProviders(); }
+    show(r.ok ? { text: t('prov.cleared') } : r);
+  });
+  clr.hidden = !p.hasKey;
+  acts.appendChild(clr);
+  row.append(head, warn);
+  for (const x of [key, base, model]) if (x) row.appendChild(x);
+  row.append(dl, acts, status);
+  return row;
+}
+
+async function openConnections() {
+  await refreshProviders();
+  $('mt').textContent = t('prov.cfg'); $('mb').textContent = ''; $('mf').textContent = '';
+  for (const p of provList) $('mb').appendChild(provCard(p));
+  $('mf').appendChild(mk('button', 'ghost', t('close'), () => { $('modal').hidden = true; renderProvSelect(); }));
+  $('modal').hidden = false;
 }
 
 // ---------- Ventana de permiso: nada sale a Internet sin que la persona acepte ----------
@@ -402,12 +522,12 @@ function ask(title, lines, opt = {}) {
   });
 }
 
-async function webStep(text) {
+async function webStep(text, pv = 'local') {
   const b = bubble('assistant', t('web.preparing'));
   let q = text.slice(0, 120);
   const c = await api.complete([
     { role: 'system', content: t('p.query') },
-    { role: 'user', content: text }], 40);
+    { role: 'user', content: text }], 40, { provider: pv });
   if (c.ok && c.text) q = c.text.replace(/["\n]/g, ' ').trim().slice(0, 120) || q;
   const a = await ask(t('web.askTitle'), [t('web.askBody')], { edit: q, yes: t('search'), no: t('cancel') });
   if (!a.ok || !a.text) { b.textContent = t('web.cancelled'); return { ctx: '', sources: '' }; }
@@ -434,27 +554,30 @@ async function sendBody(text) {
   cur.messages.push({ role: 'user', content: text });
   if (cur.messages.length === 1) cur.title = text.slice(0, 40);
   bubble('user', text); renderList();
-  if (!(await ensureAI())) return;
+  const pv = provider;
+  if (pv !== 'local' && !allowCloud(pv)) { await pickProvider('local'); bubble('assistant', t('prov.local') + '.'); return; }
+  if (pv === 'local' && !(await ensureAI())) return;
   if (activeDoc && activeDoc.parts > 1 && !activeDoc.full && isSummary(text)) { await summarizeDoc(); return; }
   let docText = '';
   if (activeDoc) {
-    const c = await api.docContext(activeDoc.id, text, !!activeDoc.full);
+    const c = await api.docContext(activeDoc.id, text, !!activeDoc.full, pv);
     if (c.ok) { docText = t(activeDoc.kind === 'card' ? 'p.card' : 'p.doc', { name: activeDoc.name }) + '\n\n' + c.text; if (c.noMatch) bubble('assistant', t('doc.noMatch')); }
     else { if (c.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(c.error)); return; }
   }
   let web = { ctx: '', sources: '' };
-  if (webMode) web = await webStep(text);
+  if (webMode) web = await webStep(text, pv);
   const sys = { role: 'system', content: t('p.system') + (docText ? '\n\n' + docText : '') + (web.ctx ? '\n\n' + web.ctx : '') };
   const out = bubble('assistant', '…'); let acc = '';
   window.__tok = (tk) => { acc += tk; out.textContent = acc; $('msgs').scrollTop = 1e9; };
   generating = true; $('send').textContent = t('stop'); $('send').disabled = false;
-  const r = await api.chat([sys, ...cur.messages.slice(-20)], { precise: !!docText });
+  const r = await api.chat([sys, ...cur.messages.slice(-20)], { precise: !!docText, provider: pv });
   generating = false; $('send').textContent = t('send');
-  if (r.error) acc += (acc ? '\n\n' : '') + '⚠ ' + err(r.error);
+  if (r.error) acc += (acc ? '\n\n' : '') + '⚠ ' + err(r.error) + detailOf(r);
   if (acc && web.sources) acc += web.sources;
+  const via = pv === 'local' ? '' : t('prov.via', { name: provName(pv) + (provView(pv) && provView(pv).model ? ' · ' + provView(pv).model : '') });
   setText(out, acc || t('noReply'));
-  if (acc) addCopy(out);
-  cur.messages.push({ role: 'assistant', content: acc });
+  if (acc) addCopy(out, via);
+  cur.messages.push(via ? { role: 'assistant', content: acc, via } : { role: 'assistant', content: acc });
   await saveSafe();
   if (speakOn && acc) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(acc); u.lang = L === 'es' ? 'es-ES' : 'en-US'; speechSynthesis.speak(u); }
 }
@@ -547,6 +670,10 @@ async function init() {
   try { chats = await api.loadChats(); } catch { chats = []; }
   cur = chats[0] || null;
   renderMsgs();
+  provider = settings.provider || 'local';
+  await refreshProviders();
+  $('prov').onchange = () => pickProvider($('prov').value);
+  $('provcfg').onclick = openConnections;
   api.onToken((tk) => window.__tok && window.__tok(tk));
   api.onModelProgress((p) => window.__mp && window.__mp(p));
   api.onUpdateAvailable(showBanner);

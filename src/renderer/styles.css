@@ -52,3 +52,9 @@ main{flex:1;display:flex;flex-direction:column;min-width:0}
 .copy{background:none;border:0;color:var(--mute);cursor:pointer;font-size:.85em;padding:2px 6px}
 .copy:hover{color:var(--red2)}
 .lnk{color:var(--red2);text-decoration:underline;cursor:pointer;word-break:break-all}
+.provs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.provs span{width:100%;color:var(--mute);font-size:.85em}
+.provs select{flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px}
+#mb{max-height:62vh;overflow:auto}
+.f{display:block;width:100%;margin:5px 0;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);box-sizing:border-box}
+.via{color:var(--mute);font-size:.8em;margin-right:10px}
