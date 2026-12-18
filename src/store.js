@@ -54,7 +54,8 @@ function setSettings(s) {
     fontSize: Math.min(26, Math.max(12, Number(s.fontSize) || 16))
   };
   if (typeof s.model === 'string' && /^[\w.-]+\.gguf$/.test(s.model)) clean.model = s.model;
-  if (s.language === 'es' || s.language === 'en') clean.language = s.language;   // sin idioma elegido = automático (el de Windows)
+  if (s.language === 'es' || s.language === 'en') clean.language = s.language;
+  if (typeof s.provider === 'string' && /^[a-z0-9-]{1,30}$/.test(s.provider)) clean.provider = s.provider;   // 'local' o el id de una conexión   // sin idioma elegido = automático (el de Windows)
   fs.writeFileSync(SETTINGS, JSON.stringify(clean));
   return clean;
 }

@@ -7,6 +7,7 @@ const whisper = require('./whisper');
 const web = require('./web');
 const models = require('./models');
 const docs = require('./docs');
+const providers = require('./providers');
 
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
 
@@ -15,6 +16,9 @@ let abort = null;
 let docAbort = null;
 let lastUpdate = null;
 
+// Qué IA responde: null = la local de este PC; si no, el id de una conexión (ChatGPT, Claude…)
+const prov = (p) => (typeof p === 'string' && /^[a-z0-9-]{1,30}$/.test(p) && p !== 'local' ? p : null);
+const fail = (e) => ({ ok: false, error: e.message, detail: e.detail });
 const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
 
 // Solo la ventana de la propia app puede usar los canales internos
@@ -59,6 +63,14 @@ function start() {
 
   handle('app:locale', () => app.getLocale());
   handle('app:version', () => app.getVersion());
+  // Conexiones con otras IA: la pantalla nunca recibe las claves, solo si hay una guardada
+  handle('prov:list', () => providers.list());
+  handle('prov:save', (_e, id, data) => {
+    try { return { ok: true, provider: providers.save(String(id), data && typeof data === 'object' ? data : {}) }; }
+    catch (e) { return fail(e); }
+  });
+  handle('prov:models', async (_e, id) => { try { return { ok: true, models: await providers.models(String(id)) }; } catch (e) { return fail(e); } });
+  handle('prov:test', async (_e, id) => { try { return await providers.test(String(id)); } catch (e) { return fail(e); } });
   // Copiar al portapapeles y abrir enlaces: solo desde la ventana de la app, y solo enlaces http(s)
   handle('clip:copy', (_e, text) => { clipboard.writeText(String(text || '').slice(0, 500000)); return true; });
   handle('link:open', (_e, url) => {
@@ -98,19 +110,26 @@ function start() {
     catch (e) { return { ok: false, error: e.message }; }
   });
   handle('ai:chat', async (_e, messages, o) => {
+    const pid = prov(o && o.provider);
     if (!Array.isArray(messages)) return { ok: false, error: 'invalid-request' };
     if (abort) abort.abort();
     const ctrl = new AbortController();
     abort = ctrl;
-    try { await llama.chat(messages, (t) => send('ai:token', t), ctrl.signal, { precise: !!(o && o.precise) }); return { ok: true }; }
-    catch (e) { return { ok: e.name === 'AbortError', error: e.name === 'AbortError' ? null : e.message }; }
+    try {
+      const opt = { precise: !!(o && o.precise) };
+      if (pid) await providers.chat(pid, messages, (t) => send('ai:token', t), ctrl.signal, opt);
+      else await llama.chat(messages, (t) => send('ai:token', t), ctrl.signal, opt);
+      return { ok: true };
+    }
+    catch (e) { return e.name === 'AbortError' ? { ok: true, error: null } : fail(e); }
     finally { if (abort === ctrl) abort = null; }
   });
   handle('ai:stop', () => { if (abort) abort.abort(); });
-  handle('ai:complete', async (_e, messages, max) => {
+  handle('ai:complete', async (_e, messages, max, o) => {
     if (!Array.isArray(messages)) return { ok: false, error: 'invalid-request' };
-    try { return { ok: true, text: await llama.complete(messages, Math.min(400, Number(max) || 200)) }; }
-    catch (e) { return { ok: false, error: e.message }; }
+    const pid = prov(o && o.provider), n = Math.min(400, Number(max) || 200);
+    try { return { ok: true, text: pid ? await providers.complete(pid, messages, n) : await llama.complete(messages, n) }; }
+    catch (e) { return fail(e); }
   });
 
   // La actualización que se instala es siempre la que la propia app comprobó, no la que mande la ventana
@@ -137,11 +156,12 @@ function start() {
     try { return { ok: true, doc: { ...(await docs.open(r.filePaths[0], (p) => send('doc:progress', p), lang === 'en' ? 'en' : 'es')), fullMax: llama.docBudget() } }; }
     catch (e) { return { ok: false, error: e.message, detail: e.detail }; }
   });
-  handle('doc:context', (_e, id, q, full) => {
+  const budgetOf = (p) => (prov(p) ? providers.docBudget(prov(p)) : llama.docBudget());
+  handle('doc:context', (_e, id, q, full, provider) => {
     try {
       if (full) {                                   // «Abrir completo»: todo el texto o nada
-        const c = docs.context(String(id), String(q || '').slice(0, 500), llama.docBudget());
-        return c.whole ? { ok: true, ...c } : { ok: false, error: 'doc-too-long', max: llama.docBudget() };
+        const c = docs.context(String(id), String(q || '').slice(0, 500), budgetOf(provider));
+        return c.whole ? { ok: true, ...c } : { ok: false, error: 'doc-too-long', max: budgetOf(provider) };
       }
       return { ok: true, ...docs.context(String(id), String(q || '').slice(0, 500)) };
     }
@@ -151,17 +171,18 @@ function start() {
     try { return { ok: true, ...docs.plan(String(id)) }; }
     catch (e) { return { ok: false, error: e.message }; }
   });
-  handle('doc:summarize', async (_e, id, mode, lang) => {
+  handle('ai:limits', (_e, provider) => ({ fullMax: budgetOf(provider) }));
+  handle('doc:summarize', async (_e, id, mode, lang, provider) => {
     if (docAbort) docAbort.abort();
     const ctrl = new AbortController();
     docAbort = ctrl;
     try {
       const r = await docs.summarize(String(id), {
         mode: mode === 'full' ? 'full' : 'quick', lang: lang === 'en' ? 'en' : 'es', signal: ctrl.signal,
-        onProgress: (p) => send('doc:progress', p), complete: llama.complete
+        onProgress: (p) => send('doc:progress', p), complete: prov(provider) ? (m, n, o) => providers.complete(prov(provider), m, n, o) : llama.complete
       });
       return { ok: true, ...r };
-    } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'cancelled' : e.message }; }
+    } catch (e) { return e.name === 'AbortError' ? { ok: false, error: 'cancelled' } : fail(e); }
     finally { if (docAbort === ctrl) docAbort = null; }
   });
   handle('doc:stop', () => { if (docAbort) docAbort.abort(); });
