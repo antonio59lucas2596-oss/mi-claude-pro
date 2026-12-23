@@ -40,7 +40,11 @@ Además de la IA de tu PC puedes conectar otras. Pulsa **⚙** (Conexiones de IA
 - **Documentos:** con una IA de Internet, «Abrir completo» admite documentos de hasta unos 100.000 caracteres (con la IA local, unos 30.000), y los resúmenes son mucho más rápidos.
 - Los nombres de los modelos cambian con el tiempo: usa «Cargar modelos» para ver los que ofrece tu servicio.
 - Copilot no tiene API pública, así que no se puede conectar.
-- Aún no existe el modo «Coordinador» (varias IA a la vez): está previsto para una versión futura.
+- **Coordinador (varias IA a la vez):** en ⚙ → «Coordinador», elige de 2 a 4 IA listas (puede ser la local) y quién coordina. Después, en el selector aparecen **Consenso** y **Debate**.
+  - **Consenso:** cada IA responde por su cuenta, a la vez, y la coordinadora escribe la respuesta recomendada, en qué coinciden, en qué se contradicen y qué conviene verificar. Te muestra también la respuesta de cada IA.
+  - **Debate:** igual, pero con una segunda ronda en la que cada IA lee a las demás y corrige antes del resumen.
+  - Gasta más: Consenso hace una llamada por IA más una de la coordinadora; Debate, dos por IA más una. Si una IA falla, las demás siguen; si solo responde una, te lo dice. «Detener» las para a todas.
+  - Con una IA de Internet entre las participantes, la app pide permiso antes. Con documentos, todas reciben los mismos fragmentos.
 
 ## Internet: siempre con tu permiso
 Nada sale a Internet sin que lo apruebes en pantalla:
@@ -78,5 +82,6 @@ Código: MIT (ver `LICENSE`). Componentes de terceros y modelos: ver `THIRD_PART
 - **Internet only with your approval:** updates (github.com), AI models (huggingface.co, SHA-256 verified) and web search (DuckDuckGo, then Wikipedia if needed). Only the short query you approve is sent, never your chat or documents.
 - **Local voice dictation** with whisper.cpp.
 - **Other AIs (optional, ⚙):** Claude, Gemini, ChatGPT, Grok (with your own API key, stored encrypted), plus Ollama (local) and any OpenAI-compatible server (LM Studio, DeepSeek, Groq…). Internet services need your permission first, and every answer says who gave it.
+- **Coordinator (several AIs at once):** pick 2 to 4 ready AIs and a coordinator in ⚙. **Consensus** (all answer, the coordinator compares) and **Debate** (a second round where each AI reads the others) then appear in the selector.
 - **Building the installer:** see the Spanish section above. The signing private key and `src/update-pubkey.pem` must be a matching pair.
 - **License:** MIT. The default model (Qwen2.5 3B) uses the Qwen Research License, which is not Apache-2.0. See `THIRD_PARTY_NOTICES.md`.
