@@ -3,6 +3,7 @@ let chats = [], cur = null, busy = false, speakOn = false, settings = { theme: '
 let L = 'es', autoLang = 'es';
 let activeDoc = null, docBusy = false;
 let provider = 'local', provList = [];
+let coord = { members: [], judge: 'local' };
 const consented = new Set();            // servicios de la nube que ya aceptaste en esta sesión
 
 // ---------- Idiomas: español e inglés. Automático según Windows, o el que elija la persona ----------
@@ -102,6 +103,13 @@ const T = {
     'e.provider-auth': 'El servicio rechazó la clave. Revisa que esté bien copiada y activa.', 'e.provider-not-found': 'El servicio no encontró el modelo o la dirección. Revisa el nombre del modelo.',
     'e.provider-rate': 'El servicio dice que hay demasiadas peticiones o no queda saldo. Espera un poco o revisa tu cuenta.', 'e.provider-unreachable': 'No se pudo conectar con el servicio. Revisa Internet, o que Ollama esté abierto.',
     'e.provider-timeout': 'El servicio tardó demasiado en responder.', 'e.provider-error': 'El servicio devolvió un error.',
+    'coord.title': '👥 Coordinador (varias IA a la vez)',
+    'coord.help': 'Elige de 2 a 4 IA. En «Consenso» responden todas a la vez y una coordinadora resume en qué coinciden y en qué no. En «Debate» hay una segunda ronda en la que se leen entre ellas. Gasta varias llamadas: es más lento y, con servicios de Internet, tiene más coste.',
+    'coord.members': 'IA que participan (de 2 a 4)', 'coord.judge': 'Coordinadora (escribe la respuesta final)', 'coord.min': 'Elige al menos 2 IA.', 'coord.needMore': 'Configura primero al menos otra IA arriba para poder usar el coordinador.',
+    'coord.optConsensus': '👥 Consenso ({n} IA)', 'coord.optDebate': '👥 Debate ({n} IA)', 'coord.consensus': 'Consenso', 'coord.debate': 'Debate',
+    'coord.consent': 'Vas a usar varias IA a la vez y entre ellas hay servicios de Internet ({names}). Se enviarán a sus servidores tus mensajes y los fragmentos de documentos que adjuntes. Úsalo solo con información que quieras compartir con ellos. ¿Continuar?',
+    'coord.progress': 'Las IA están trabajando… paso {done} de {total}', 'coord.via': 'Coordinador · {mode} · {n} IA', 'coord.stopped': 'Detenido.',
+    'e.coord-members': 'El coordinador necesita de 2 a 4 IA distintas y listas para usar.', 'e.coord-no-answers': 'Ninguna IA pudo responder. Revisa las conexiones (⚙).',
     'e.save-failed': 'No se pudo guardar la conversación en el disco. Puedes seguir usando la app, pero no se recordará al cerrarla.', 'e.unexpected': 'Ocurrió un error inesperado. Inténtalo de nuevo.',
     'e.forbidden': 'Acción no permitida.', 'e.unknown': 'Ocurrió un error ({code}).'
   },
@@ -200,6 +208,13 @@ const T = {
     'e.provider-auth': 'The service rejected the key. Check that it is copied correctly and active.', 'e.provider-not-found': 'The service could not find the model or the address. Check the model name.',
     'e.provider-rate': 'The service says there are too many requests or no credit left. Wait a bit or check your account.', 'e.provider-unreachable': 'Could not connect to the service. Check the Internet, or that Ollama is open.',
     'e.provider-timeout': 'The service took too long to answer.', 'e.provider-error': 'The service returned an error.',
+    'coord.title': '👥 Coordinator (several AIs at once)',
+    'coord.help': 'Pick 2 to 4 AIs. In “Consensus” they all answer at once and a coordinator summarizes where they agree and where they do not. In “Debate” there is a second round where they read each other. It uses several calls: it is slower and, with Internet services, costs more.',
+    'coord.members': 'AIs taking part (2 to 4)', 'coord.judge': 'Coordinator (writes the final answer)', 'coord.min': 'Pick at least 2 AIs.', 'coord.needMore': 'First set up at least one more AI above to be able to use the coordinator.',
+    'coord.optConsensus': '👥 Consensus ({n} AIs)', 'coord.optDebate': '👥 Debate ({n} AIs)', 'coord.consensus': 'Consensus', 'coord.debate': 'Debate',
+    'coord.consent': 'You are about to use several AIs at once, and some are Internet services ({names}). Your messages and the passages of documents you attach will be sent to their servers. Use it only with information you are happy to share with them. Continue?',
+    'coord.progress': 'The AIs are working… step {done} of {total}', 'coord.via': 'Coordinator · {mode} · {n} AIs', 'coord.stopped': 'Stopped.',
+    'e.coord-members': 'The coordinator needs 2 to 4 different AIs that are ready to use.', 'e.coord-no-answers': 'No AI could answer. Check the connections (⚙).',
     'e.save-failed': 'The conversation could not be saved to disk. You can keep using the app, but it will not be remembered after closing it.', 'e.unexpected': 'An unexpected error occurred. Please try again.',
     'e.forbidden': 'Action not allowed.', 'e.unknown': 'An error occurred ({code}).'
   }
@@ -248,9 +263,19 @@ const provName = (id) => (id === 'local' ? t('prov.local') : id === 'custom' ? t
 const isCloud = (id) => id !== 'local' && !!(provView(id) && provView(id).cloud);
 const detailOf = (r) => (r && r.detail ? ' (' + r.detail + ')' : '');
 
+const isCoord = (id) => id === 'coord-consensus' || id === 'coord-debate';
+const srcReady = (id) => id === 'local' || !!(provView(id) && provView(id).ready);
+const coordMembers = () => coord.members.filter(srcReady);
+const coordOk = () => coordMembers().length >= 2;
+const coordCfg = () => { const m = coordMembers(); return { mode: provider === 'coord-debate' ? 'debate' : 'consensus', members: m, judge: srcReady(coord.judge) ? coord.judge : m[0] }; };
+const effProv = () => (isCoord(provider) ? coordCfg().judge : provider);                       // la IA que hace tareas sueltas (resúmenes, consultas)
+const limitProv = () => { if (!isCoord(provider)) return provider; const m = coordCfg().members; return m.includes('local') ? 'local' : m[0]; };   // la de menos memoria manda
+const coordCloud = () => [...new Set([...coordMembers(), srcReady(coord.judge) ? coord.judge : ''])].filter((x) => x && isCloud(x));
+const cloudIds = () => (isCoord(provider) ? coordCloud() : isCloud(provider) ? [provider] : []);
+
 async function refreshProviders() {
   try { provList = await api.providersList(); } catch { provList = []; }
-  if (provider !== 'local' && !(provView(provider) && provView(provider).ready)) provider = 'local';
+  if (isCoord(provider) ? !coordOk() : (provider !== 'local' && !(provView(provider) && provView(provider).ready))) provider = 'local';
   renderProvSelect();
 }
 function renderProvSelect() {
@@ -258,6 +283,7 @@ function renderProvSelect() {
   const add = (v, txt) => { const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.appendChild(o); };
   add('local', t('prov.local'));
   for (const p of provList) if (p.ready) add(p.id, provName(p.id) + (p.model ? ' · ' + p.model : ''));
+  if (coordOk()) { add('coord-consensus', t('coord.optConsensus', { n: coordMembers().length })); add('coord-debate', t('coord.optDebate', { n: coordMembers().length })); }
   sel.value = provider;
 }
 // Avisa de que se envían datos a un servicio de Internet; solo una vez por sesión y servicio
@@ -266,8 +292,16 @@ function allowCloud(id) {
   if (!confirm(t('prov.consent', { name: provName(id) }))) return false;
   consented.add(id); return true;
 }
+// Igual, pero para el coordinador: avisa de todos los servicios de Internet que participan
+function allowSel(id) {
+  if (!isCoord(id)) return allowCloud(id);
+  const pend = coordCloud().filter((x) => !consented.has(x));
+  if (!pend.length) return true;
+  if (!confirm(t('coord.consent', { names: pend.map(provName).join(', ') }))) return false;
+  pend.forEach((x) => consented.add(x)); return true;
+}
 async function pickProvider(id) {
-  if (id !== 'local' && !allowCloud(id)) { $('prov').value = provider; return; }
+  if (id !== 'local' && !allowSel(id)) { $('prov').value = provider; return; }
   provider = id; $('prov').value = id;
   try { settings = await api.setSettings({ ...settings, provider: id }); } catch { /* se queda en memoria */ }
   renderDocBar();
@@ -378,7 +412,7 @@ function renderDocBar() {
   if (!activeDoc) { d.hidden = true; return; }
   d.hidden = false;
   d.appendChild(mk('span', 'chip', t(activeDoc.kind === 'card' ? 'doc.chipCard' : 'doc.chip', { name: activeDoc.name, size: fmtSize(activeDoc) })));
-  if (isCloud(provider)) d.appendChild(mk('span', 'chip', t('doc.cloud', { name: provName(provider) })));
+  if (cloudIds().length) d.appendChild(mk('span', 'chip', t('doc.cloud', { name: cloudIds().map(provName).join(', ') })));
   if (docBusy) { d.appendChild(mk('button', 'btn', t('doc.cancel'), () => api.docStop())); return; }
   if (activeDoc.kind !== 'card') {
     const fb = mk('button', activeDoc.full ? 'btn' : 'ghost', t(activeDoc.full ? 'doc.fullOn' : 'doc.openFull'), toggleFull);
@@ -394,7 +428,7 @@ async function toggleFull() {
   const nf = (n) => n.toLocaleString(L === 'es' ? 'es-ES' : 'en-US');
   if (!activeDoc.full) {
     let max = activeDoc.fullMax;
-    try { max = (await api.limits(provider)).fullMax; } catch { /* se usa el límite al abrir */ }
+    try { max = (await api.limits(limitProv())).fullMax; } catch { /* se usa el límite al abrir */ }
     if (activeDoc.chars > max) { bubble('assistant', t('doc.fullNo', { chars: nf(activeDoc.chars), max: nf(max) })); return; }
   }
   activeDoc.full = !activeDoc.full;
@@ -431,7 +465,7 @@ function choose(title, lines, buttons) {
 async function summarizeDoc() {
   const pl = await api.docPlan(activeDoc.id);
   if (!pl.ok) { if (pl.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(pl.error)); return true; }
-  const secPer = provider === 'local' ? pl.secPerPart : 8;
+  const secPer = effProv() === 'local' ? pl.secPerPart : 8;
   const tq = fmtDur(pl.quickParts * secPer), tf = fmtDur(pl.parts * secPer);
   const buttons = [{ id: 'quick', cls: 'btn', label: t('doc.quick', { n: pl.quickParts, t: tq }) }];
   if (pl.parts > pl.quickParts) buttons.push({ id: 'full', cls: 'ghost', label: t('doc.full', { n: pl.parts, t: tf }) });
@@ -445,7 +479,7 @@ async function summarizeDoc() {
     b.textContent = p.phase === 'map' ? t('doc.sumRunning', { i: p.i, n: p.n, t: fmtDur(p.etaSec) }) : p.phase === 'reduce' ? t('doc.sumReduce', { i: p.i, n: p.n }) : t('doc.sumFinal');
   });
   let r;
-  try { r = await api.docSummarize(activeDoc.id, mode, L, provider); } catch { r = { ok: false, error: 'engine-error' }; }
+  try { r = await api.docSummarize(activeDoc.id, mode, L, effProv()); } catch { r = { ok: false, error: 'engine-error' }; }
   if (typeof off === 'function') off();
   docBusy = false; renderDocBar();
   if (!r.ok) { b.textContent = '⚠ ' + err(r.error) + detailOf(r); return true; }
@@ -498,10 +532,41 @@ function provCard(p) {
   return row;
 }
 
+function coordCard() {
+  const row = mk('div', 'row');
+  row.appendChild(mk('strong', '', t('coord.title')));
+  row.appendChild(mk('p', '', t('coord.help')));
+  const srcs = ['local', ...provList.filter((p) => p.ready).map((p) => p.id)], status = mk('div', 'rev');
+  if (srcs.length < 2) { row.append(mk('p', '', t('coord.needMore')), status); return row; }
+  row.appendChild(mk('p', '', t('coord.members')));
+  const boxes = srcs.map((id) => {
+    const lab = document.createElement('label'); lab.className = 'chk';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = id; cb.checked = coord.members.includes(id);
+    lab.append(cb, document.createTextNode(' ' + provName(id))); row.appendChild(lab); return cb;
+  });
+  for (const cb of boxes) cb.onchange = () => { if (boxes.filter((x) => x.checked).length > 4) cb.checked = false; };
+  row.appendChild(mk('p', '', t('coord.judge')));
+  const judge = mk('select', 'f');
+  for (const id of srcs) { const o = document.createElement('option'); o.value = id; o.textContent = provName(id); judge.appendChild(o); }
+  judge.value = srcs.includes(coord.judge) ? coord.judge : 'local';
+  row.appendChild(judge);
+  const acts = mk('div', 'acts');
+  acts.appendChild(mk('button', 'btn', t('prov.save'), async () => {
+    const members = boxes.filter((x) => x.checked).map((x) => x.value);
+    if (members.length < 2) { status.textContent = '⚠ ' + t('coord.min'); return; }
+    coord = { members, judge: judge.value };
+    try { settings = await api.setSettings({ ...settings, coord }); } catch { /* se queda en memoria */ }
+    await refreshProviders(); status.textContent = t('prov.saved');
+  }));
+  row.append(acts, status);
+  return row;
+}
+
 async function openConnections() {
   await refreshProviders();
   $('mt').textContent = t('prov.cfg'); $('mb').textContent = ''; $('mf').textContent = '';
   for (const p of provList) $('mb').appendChild(provCard(p));
+  $('mb').appendChild(coordCard());
   $('mf').appendChild(mk('button', 'ghost', t('close'), () => { $('modal').hidden = true; renderProvSelect(); }));
   $('modal').hidden = false;
 }
@@ -554,19 +619,35 @@ async function sendBody(text) {
   cur.messages.push({ role: 'user', content: text });
   if (cur.messages.length === 1) cur.title = text.slice(0, 40);
   bubble('user', text); renderList();
-  const pv = provider;
-  if (pv !== 'local' && !allowCloud(pv)) { await pickProvider('local'); bubble('assistant', t('prov.local') + '.'); return; }
-  if (pv === 'local' && !(await ensureAI())) return;
+  const pv = provider, co = isCoord(pv) ? coordCfg() : null, eff = co ? co.judge : pv, limP = co ? limitProv() : pv;
+  if (pv !== 'local' && !allowSel(pv)) { await pickProvider('local'); bubble('assistant', t('prov.local') + '.'); return; }
+  const needLocal = co ? (co.members.includes('local') || co.judge === 'local') : pv === 'local';
+  if (needLocal && !(await ensureAI())) return;
   if (activeDoc && activeDoc.parts > 1 && !activeDoc.full && isSummary(text)) { await summarizeDoc(); return; }
   let docText = '';
   if (activeDoc) {
-    const c = await api.docContext(activeDoc.id, text, !!activeDoc.full, pv);
+    const c = await api.docContext(activeDoc.id, text, !!activeDoc.full, limP);
     if (c.ok) { docText = t(activeDoc.kind === 'card' ? 'p.card' : 'p.doc', { name: activeDoc.name }) + '\n\n' + c.text; if (c.noMatch) bubble('assistant', t('doc.noMatch')); }
     else { if (c.error === 'doc-not-found') { activeDoc = null; renderDocBar(); } bubble('assistant', '⚠ ' + err(c.error)); return; }
   }
   let web = { ctx: '', sources: '' };
-  if (webMode) web = await webStep(text, pv);
+  if (webMode) web = await webStep(text, eff);
   const sys = { role: 'system', content: t('p.system') + (docText ? '\n\n' + docText : '') + (web.ctx ? '\n\n' + web.ctx : '') };
+  if (co) {                                    // Coordinador: varias IA a la vez
+    const o2 = bubble('assistant', t('coord.progress', { done: 0, total: '…' }));
+    const off = api.onCoordProgress((p) => { o2.textContent = t('coord.progress', { done: p.done, total: p.total }); });
+    generating = true; $('send').textContent = t('stop'); $('send').disabled = false;
+    let r; try { r = await api.coordRun([sys, ...cur.messages.slice(-20)], co, L); } catch { r = { ok: false, error: 'engine-error' }; }
+    if (typeof off === 'function') off();
+    generating = false; $('send').textContent = t('send');
+    if (r.stopped) { o2.textContent = t('coord.stopped'); return; }
+    if (!r.ok) { o2.textContent = '⚠ ' + err(r.error) + detailOf(r); return; }
+    const txt = r.text + (web.sources || ''), cv = t('coord.via', { mode: t(co.mode === 'debate' ? 'coord.debate' : 'coord.consensus'), n: r.used });
+    setText(o2, txt); addCopy(o2, cv);
+    cur.messages.push({ role: 'assistant', content: txt, via: cv });
+    await saveSafe();
+    return;
+  }
   const out = bubble('assistant', '…'); let acc = '';
   window.__tok = (tk) => { acc += tk; out.textContent = acc; $('msgs').scrollTop = 1e9; };
   generating = true; $('send').textContent = t('stop'); $('send').disabled = false;
@@ -671,6 +752,7 @@ async function init() {
   cur = chats[0] || null;
   renderMsgs();
   provider = settings.provider || 'local';
+  if (settings.coord) coord = { members: settings.coord.members || [], judge: settings.coord.judge || 'local' };
   await refreshProviders();
   $('prov').onchange = () => pickProvider($('prov').value);
   $('provcfg').onclick = openConnections;
