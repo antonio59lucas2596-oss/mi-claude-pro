@@ -8,12 +8,14 @@ const web = require('./web');
 const models = require('./models');
 const docs = require('./docs');
 const providers = require('./providers');
+const coordinator = require('./coordinator');
 
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
 
 let win = null;
 let abort = null;
 let docAbort = null;
+let coordAbort = null;
 let lastUpdate = null;
 
 // Qué IA responde: null = la local de este PC; si no, el id de una conexión (ChatGPT, Claude…)
@@ -63,6 +65,26 @@ function start() {
 
   handle('app:locale', () => app.getLocale());
   handle('app:version', () => app.getVersion());
+  // Coordinador: varias IA responden juntas y una coordinadora resume (modos Consenso y Debate)
+  handle('coord:run', async (_e, messages, cfg, lang) => {
+    if (!Array.isArray(messages) || !cfg || typeof cfg !== 'object') return { ok: false, error: 'invalid-request' };
+    const list = providers.list(), isReady = (id) => id === 'local' || !!list.find((p) => p.id === id && p.ready);
+    const ids = [...(Array.isArray(cfg.members) ? cfg.members : []), cfg.judge];
+    if (!ids.every((id) => typeof id === 'string' && isReady(id))) return { ok: false, error: 'coord-members' };
+    if (coordAbort) coordAbort.abort();
+    const ctrl = new AbortController();
+    coordAbort = ctrl;
+    const en = lang === 'en';
+    const deps = {
+      complete: (id, m, n, o) => (id === 'local' ? llama.complete(m, n, o) : providers.complete(id, m, n, o)),
+      name: (id) => (id === 'local' ? (en ? 'Local AI' : 'IA local') : String((list.find((p) => p.id === id) || {}).name || id).replace(/\s*\(.*\)\s*$/, ''))   // «Claude (Anthropic)» → «Claude»
+    };
+    try {
+      const r = await coordinator.run(messages, { mode: cfg.mode, members: cfg.members, judge: cfg.judge }, deps, { lang: en ? 'en' : 'es', signal: ctrl.signal, onProgress: (p) => send('coord:progress', p) });
+      return { ok: true, text: r.text, used: r.used };
+    } catch (e) { return e.name === 'AbortError' ? { ok: true, stopped: true, text: '' } : fail(e); }
+    finally { if (coordAbort === ctrl) coordAbort = null; }
+  });
   // Conexiones con otras IA: la pantalla nunca recibe las claves, solo si hay una guardada
   handle('prov:list', () => providers.list());
   handle('prov:save', (_e, id, data) => {
@@ -124,7 +146,7 @@ function start() {
     catch (e) { return e.name === 'AbortError' ? { ok: true, error: null } : fail(e); }
     finally { if (abort === ctrl) abort = null; }
   });
-  handle('ai:stop', () => { if (abort) abort.abort(); });
+  handle('ai:stop', () => { if (abort) abort.abort(); if (coordAbort) coordAbort.abort(); });
   handle('ai:complete', async (_e, messages, max, o) => {
     if (!Array.isArray(messages)) return { ok: false, error: 'invalid-request' };
     const pid = prov(o && o.provider), n = Math.min(400, Number(max) || 200);

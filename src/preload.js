@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('api', {
   aiDownload: () => ipcRenderer.invoke('ai:download'),
   chat: (m, o) => ipcRenderer.invoke('ai:chat', m, o),
   limits: (p) => ipcRenderer.invoke('ai:limits', p),
+  coordRun: (m, cfg, lang) => ipcRenderer.invoke('coord:run', m, cfg, lang),
+  onCoordProgress: (cb) => on('coord:progress', cb),
   providersList: () => ipcRenderer.invoke('prov:list'),
   providersSave: (id, d) => ipcRenderer.invoke('prov:save', id, d),
   providersModels: (id) => ipcRenderer.invoke('prov:models', id),
